@@ -2,225 +2,284 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wishlist Statistics</title>
-  <style>
-    * { box-sizing: border-box; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wishlist Statistics</title>
+<style>
+* { box-sizing: border-box; }
 
-    body {
-      margin: 0;
-      padding: 28px;
-      background: #f7f7f5;
-      color: #242424;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
+body {
+  margin: 0;
+  padding: 14px;
+  background: #f7f7f5;
+  color: #292929;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+}
 
-    .dashboard {
-      max-width: 760px;
-      margin: auto;
-    }
+.dashboard { max-width: 440px; margin: auto; }
 
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
-      gap: 12px;
-    }
+.header { margin-bottom: 18px; }
 
-    h1 {
-      font-size: 22px;
-      margin: 0;
-      font-weight: 650;
-    }
+h1 {
+  font-size: 19px;
+  margin: 0 0 4px;
+  font-weight: 650;
+}
 
-    .subtitle {
-      color: #888;
-      font-size: 12px;
-      margin-top: 6px;
-    }
+.subtitle { color: #999; font-size: 11px; }
 
-    .live {
-      font-size: 11px;
-      color: #38865c;
-      background: #e7f3eb;
-      padding: 7px 10px;
-      border-radius: 20px;
-      white-space: nowrap;
-    }
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: white;
+  border: 1px solid #eaeae7;
+  border-radius: 9px;
+  padding: 13px 15px;
+  margin-bottom: 10px;
+}
 
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-    }
+.total-label { color: #777; font-size: 12px; }
+.total-value { font-size: 22px; font-weight: 650; }
 
-    .card {
-      background: white;
-      border: 1px solid #eaeae7;
-      border-radius: 12px;
-      padding: 20px;
-    }
+.status-list {
+  background: white;
+  border: 1px solid #eaeae7;
+  border-radius: 9px;
+  padding: 4px 15px;
+}
 
-    .label {
-      color: #858585;
-      font-size: 12px;
-      margin-bottom: 14px;
-    }
+.status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 0;
+  border-bottom: 1px solid #f0f0ee;
+}
 
-    .value {
-      font-size: 34px;
-      font-weight: 650;
-      letter-spacing: -1px;
-    }
+.status-row:last-child { border-bottom: none; }
 
-    .description {
-      color: #999;
-      font-size: 11px;
-      margin-top: 7px;
-    }
+.status-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
-    .progress-card {
-      margin-top: 12px;
-    }
+.dot {
+  width: 9px;
+  height: 9px;
+  min-width: 9px;
+  border-radius: 50%;
+}
 
-    .progress-header {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      margin-bottom: 12px;
-    }
+.status-value {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 
-    .bar {
-      height: 9px;
-      background: #eeeeeb;
-      border-radius: 10px;
-      overflow: hidden;
-    }
+.count { font-weight: 650; }
+.percent { color: #999; }
 
-    .fill {
-      height: 100%;
-      width: 0%;
-      background: #d3a63c;
-      border-radius: 10px;
-      transition: width .4s ease;
-    }
+.chart-card {
+  background: white;
+  border: 1px solid #eaeae7;
+  border-radius: 9px;
+  padding: 15px;
+  margin-top: 10px;
+}
 
-    .footer {
-      color: #999;
-      font-size: 11px;
-      margin-top: 20px;
-      text-align: center;
-    }
+.chart-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
 
-    .error {
-      color: #b94b4b;
-      font-size: 12px;
-      margin-top: 16px;
-      text-align: center;
-    }
+.chart-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
 
-    @media (max-width: 420px) {
-      body { padding: 16px; }
-      .value { font-size: 28px; }
-      .card { padding: 16px; }
-    }
-  </style>
+.chart-wrap svg { width: 180px; max-width: 100%; }
+
+.footer {
+  color: #aaa;
+  font-size: 10px;
+  text-align: center;
+  margin-top: 14px;
+}
+
+.error {
+  color: #bd5555;
+  font-size: 11px;
+  text-align: center;
+  margin-top: 10px;
+}
+</style>
 </head>
+
 <body>
-  <main class="dashboard">
-    <div class="header">
-      <div>
-        <h1>Wishlist Overview</h1>
-        <div class="subtitle">Your personal collection</div>
-      </div>
-      <div class="live">● LIVE DATA</div>
-    </div>
+<main class="dashboard">
 
-    <section class="grid">
-      <div class="card">
-        <div class="label">Total records</div>
-        <div class="value" id="total">—</div>
-        <div class="description">All wishlist entries</div>
-      </div>
+  <header class="header">
+    <h1>Wishlist Overview</h1>
+    <div class="subtitle">Your personal collection</div>
+  </header>
 
-      <div class="card">
-        <div class="label">Хочу!</div>
-        <div class="value" id="wanted">—</div>
-        <div class="description">Items you want</div>
-      </div>
+  <section class="total">
+    <span class="total-label">Total records</span>
+    <span class="total-value" id="total">—</span>
+  </section>
 
-      <div class="card">
-        <div class="label">Хочу! share</div>
-        <div class="value" id="percent">—</div>
-        <div class="description">Share of total records</div>
-      </div>
+  <section class="status-list" id="statuses">
+    Loading...
+  </section>
 
-      <div class="card">
-        <div class="label">Other records</div>
-        <div class="value" id="other">—</div>
-        <div class="description">Everything else</div>
-      </div>
-    </section>
+  <section class="chart-card">
+    <div class="chart-title">Status distribution</div>
+    <div class="chart-wrap" id="chart"></div>
+  </section>
 
-    <section class="card progress-card">
-      <div class="progress-header">
-        <span>Хочу! distribution</span>
-        <strong id="progress-label">—</strong>
-      </div>
-      <div class="bar">
-        <div class="fill" id="progress"></div>
-      </div>
-    </section>
+  <div class="footer" id="updated">Loading statistics...</div>
+  <div class="error" id="error"></div>
 
-    <div class="footer" id="updated">Loading statistics...</div>
-    <div class="error" id="error"></div>
-  </main>
+</main>
 
-  <script>
-    async function loadStats() {
-      try {
-        const response = await fetch(
-          "stats.json?t=" + Date.now(),
-          { cache: "no-store" }
-        );
+<script>
+const NS = "http://www.w3.org/2000/svg";
 
-        if (!response.ok) throw new Error("Statistics unavailable");
+function svgElement(tag, attrs = {}) {
+  const el = document.createElementNS(NS, tag);
+  Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+  return el;
+}
 
-        const data = await response.json();
+function renderChart(statuses, total) {
+  const svg = svgElement("svg", {
+    viewBox: "0 0 200 200",
+    role: "img",
+    "aria-label": "Status distribution"
+  });
 
-        document.getElementById("total").textContent =
-          data.total.toLocaleString("ru-RU");
+  const radius = 72;
+  const circumference = 2 * Math.PI * radius;
 
-        document.getElementById("wanted").textContent =
-          data.wanted.toLocaleString("ru-RU");
+  svg.appendChild(svgElement("circle", {
+    cx: 100, cy: 100, r: radius,
+    fill: "none", stroke: "#eeeeeb", "stroke-width": 27
+  }));
 
-        document.getElementById("percent").textContent =
-          data.wanted_percent + "%";
+  let offset = 0;
 
-        document.getElementById("other").textContent =
-          data.other.toLocaleString("ru-RU");
+  statuses.forEach(status => {
+    const fraction = total ? status.count / total : 0;
+    const length = circumference * fraction;
 
-        document.getElementById("progress").style.width =
-          Math.min(100, Math.max(0, data.wanted_percent)) + "%";
-
-        document.getElementById("progress-label").textContent =
-          data.wanted_percent + "%";
-
-        document.getElementById("updated").textContent =
-          "Last updated: " +
-          new Date(data.updated_at).toLocaleString("ru-RU");
-
-        document.getElementById("error").textContent = "";
-      } catch (error) {
-        document.getElementById("error").textContent =
-          "Unable to load statistics. Please try again later.";
-      }
+    if (length > 0) {
+      svg.appendChild(svgElement("circle", {
+        cx: 100, cy: 100, r: radius,
+        fill: "none",
+        stroke: status.color,
+        "stroke-width": 27,
+        "stroke-dasharray": `${length} ${circumference - length}`,
+        "stroke-dashoffset": -offset,
+        transform: "rotate(-90 100 100)"
+      }));
     }
 
-    loadStats();
-    setInterval(loadStats, 60000);
-  </script>
+    offset += length;
+  });
+
+  const number = svgElement("text", {
+    x: 100, y: 96, "text-anchor": "middle",
+    "font-size": 25, "font-weight": 650, fill: "#292929"
+  });
+  number.textContent = total;
+  svg.appendChild(number);
+
+  const label = svgElement("text", {
+    x: 100, y: 114, "text-anchor": "middle",
+    "font-size": 9, fill: "#999"
+  });
+  label.textContent = "TOTAL";
+  svg.appendChild(label);
+
+  const container = document.getElementById("chart");
+  container.replaceChildren(svg);
+}
+
+function renderStats(data) {
+  document.getElementById("total").textContent =
+    data.total.toLocaleString("ru-RU");
+
+  const list = document.getElementById("statuses");
+  list.replaceChildren();
+
+  data.statuses.forEach(status => {
+    const row = document.createElement("div");
+    row.className = "status-row";
+
+    const name = document.createElement("div");
+    name.className = "status-name";
+
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.backgroundColor = status.color;
+
+    const title = document.createElement("span");
+    title.textContent = status.name;
+
+    name.append(dot, title);
+
+    const value = document.createElement("div");
+    value.className = "status-value";
+
+    const count = document.createElement("span");
+    count.className = "count";
+    count.textContent = status.count;
+
+    const percent = document.createElement("span");
+    percent.className = "percent";
+    percent.textContent = status.percent + "%";
+
+    value.append(count, percent);
+    row.append(name, value);
+    list.appendChild(row);
+  });
+
+  renderChart(data.statuses, data.total);
+
+  document.getElementById("updated").textContent =
+    "Last updated: " +
+    new Date(data.updated_at).toLocaleString("ru-RU");
+}
+
+async function loadStats() {
+  try {
+    const response = await fetch("stats.json?t=" + Date.now(), {
+      cache: "no-store"
+    });
+
+    if (!response.ok) throw new Error("Statistics unavailable");
+
+    const data = await response.json();
+    renderStats(data);
+
+    document.getElementById("error").textContent = "";
+  } catch (error) {
+    document.getElementById("error").textContent =
+      "Unable to load statistics. Please try again.";
+  }
+}
+
+loadStats();
+setInterval(loadStats, 60000);
+</script>
 </body>
 </html>
