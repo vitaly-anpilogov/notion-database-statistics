@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overview</title><style>
+:root{--ink:#252525;--muted:#888;--line:#e9e9e7;--green:#399b78;--blue:#4d86c6;--gold:#d6a83d}
+*{box-sizing:border-box}html,body{margin:0;background:#fff;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{padding:12px;font-size:14px}.card{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fff;width:100%}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 14px}.muted{color:var(--muted)}.small{font-size:11px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.kpi{border-radius:12px;padding:13px;background:#f7f7f7;min-width:0}
+.green{background:#f0f7f2}.blue{background:#f0f5fa}.gold{background:#faf7ef}.value{font-size:clamp(22px,4vw,32px);font-weight:700;line-height:1.1}.label{font-size:12px;margin-top:5px;color:#666}
+.row{display:flex;align-items:center;gap:10px}.between{justify-content:space-between}.bar{height:10px;background:#eee;border-radius:99px;overflow:hidden}.fill{height:100%;border-radius:99px}
+ul{list-style:none;padding:0;margin:0}li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f0f0ef}li:last-child{border:0}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}.notice{padding:16px;background:#fafafa;border-radius:10px;color:#777;font-size:13px;line-height:1.5}
+@media(max-width:520px){body{padding:8px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:12px}}
+</style>
+<script>
+async function getData(){const r=await fetch('books-data.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('data');return r.json()}
+function n(v){return Number(v||0).toLocaleString('en-US')}
+function pct(v,t){return t?((v/t)*100).toFixed(1)+'%':'0%'}
+function fail(){document.getElementById('root').innerHTML='<div class="notice">Books data feed is not available yet. Configure the Books update workflow first.</div>'}
+</script></head><body><div id="root"></div><script>getData().then(d=>{let s=d.status||{},t=d.total||0;root.innerHTML=`<div class="card"><div class="row between" style="margin-bottom:16px"><div><h1>My Reading Library</h1><div class="muted small">PERSONAL BOOK COLLECTION</div></div><span class="muted small">BOOKS</span></div><div class="grid"><div class="kpi"><div class="value">${n(t)}</div><div class="label">Total books</div></div><div class="kpi green"><div class="value">${n(s.Completed)}</div><div class="label">Completed · ${pct(s.Completed,t)}</div></div><div class="kpi blue"><div class="value">${n(s.Reading)}</div><div class="label">Reading now · ${pct(s.Reading,t)}</div></div><div class="kpi gold"><div class="value">${n(s['To Read'])}</div><div class="label">To Read · ${pct(s['To Read'],t)}</div></div></div></div>`}).catch(fail)</script></body></html>
