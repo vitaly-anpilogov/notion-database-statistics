@@ -36,6 +36,7 @@ jobs:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           DATA_SOURCE_ID: ${{ secrets.DATA_SOURCE_ID }}
           COUNTRIES_DATA_SOURCE_ID: ${{ vars.COUNTRIES_DATA_SOURCE_ID }}
+          BOOKS_DATA_SOURCE_ID: ${{ vars.BOOKS_DATA_SOURCE_ID }}
         run: python update.py
 
       - name: Configure GitHub Pages
