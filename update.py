@@ -1,4 +1,3 @@
-
 import os
 import json
 from datetime import datetime, timezone
@@ -12,6 +11,18 @@ HEADERS = {
     "Authorization": f"Bearer {NOTION_TOKEN}",
     "Notion-Version": "2025-09-03",
     "Content-Type": "application/json",
+}
+
+COLORS = {
+    "gray": "#9CA3AF",
+    "brown": "#A87955",
+    "orange": "#E58B45",
+    "yellow": "#D6A83D",
+    "green": "#399B78",
+    "blue": "#4D86C6",
+    "purple": "#9270C5",
+    "pink": "#D77FA6",
+    "red": "#D46B65",
 }
 
 def get_all_records():
@@ -39,22 +50,38 @@ def get_all_records():
 def main():
     records = get_all_records()
 
-    wanted = 0
+    status_counts = {}
+    status_colors = {}
 
     for record in records:
-        status = record.get("properties", {}).get("Status", {})
-        status_value = status.get("status", {}).get("name")
+        status_property = record.get("properties", {}).get("Status", {})
+        status_data = status_property.get("status")
 
-        if status_value == "Хочу!":
-            wanted += 1
+        if status_data:
+            name = status_data.get("name", "Без статуса")
+            color = status_data.get("color", "gray")
+        else:
+            name = "Без статуса"
+            color = "gray"
+
+        status_counts[name] = status_counts.get(name, 0) + 1
+        status_colors[name] = COLORS.get(color, "#9CA3AF")
 
     total = len(records)
 
+    statuses = []
+
+    for name, count in status_counts.items():
+        statuses.append({
+            "name": name,
+            "count": count,
+            "percent": round(count / total * 100, 1) if total else 0,
+            "color": status_colors[name],
+        })
+
     stats = {
         "total": total,
-        "wanted": wanted,
-        "wanted_percent": round(wanted / total * 100, 1) if total else 0,
-        "other": total - wanted,
+        "statuses": statuses,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
