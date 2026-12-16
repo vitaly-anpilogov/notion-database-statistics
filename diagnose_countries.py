@@ -161,8 +161,7 @@ def main():
         combination = (visited, bucket)
         combinations[combination] += 1
 
-        if len(examples[combination]) < 100:
-            examples[combination].append(country)
+        examples[combination].append(country)
 
     print("\n=== ЗНАЧЕНИЯ ПОЛЕЙ ===")
     for field, counter in raw_values.items():
