@@ -1,114 +1,111 @@
-import os
-import json
-from datetime import datetime, timezone
-
-import requests
-
-NOTION_TOKEN = os.environ["NOTION_TOKEN"]
-WISHLIST_DATA_SOURCE_ID = os.environ["DATA_SOURCE_ID"]
-COUNTRIES_DATA_SOURCE_ID = os.environ["COUNTRIES_DATA_SOURCE_ID"]
-
-HEADERS = {
-    "Authorization": f"Bearer {NOTION_TOKEN}",
-    "Notion-Version": "2025-09-03",
-    "Content-Type": "application/json",
-}
-
-COLORS = {
-    "gray": "#9CA3AF",
-    "brown": "#A87955",
-    "orange": "#E58B45",
-    "yellow": "#D6A83D",
-    "green": "#399B78",
-    "blue": "#4D86C6",
-    "purple": "#9270C5",
-    "pink": "#D77FA6",
-    "red": "#D46B65",
-}
-
-
-def get_all_records(data_source_id):
-    url = f"https://api.notion.com/v1/data_sources/{data_source_id}/query"
-    records = []
-    payload = {"page_size": 100}
-
-    while True:
-        response = requests.post(url, headers=HEADERS, json=payload, timeout=30)
-        response.raise_for_status()
-        data = response.json()
-        records.extend(data["results"])
-
-        if not data.get("has_more"):
-            break
-
-        payload["start_cursor"] = data["next_cursor"]
-
-    return records
-
-
-def build_stats(records, property_name, property_type):
-    status_counts = {}
-    status_colors = {}
+def build_books_data(records):
+    total = len(records)
+    status_counts = {"To Read": 0, "Reading": 0, "Completed": 0}
+    page_values = []
+    published_values = []
+    finish_dates = 0
+    currently_reading = []
 
     for record in records:
-        status_property = record.get("properties", {}).get(property_name, {})
-        status_data = status_property.get(property_type)
+        props = record.get("properties", {})
 
-        if status_data:
-            name = status_data.get("name", "Без статуса")
-            color = status_data.get("color", "gray")
-        else:
-            name = "Без статуса"
-            color = "gray"
+        status = props.get("Status", {}).get("status")
+        status_name = status.get("name") if status else "Unknown"
+        status_counts[status_name] = status_counts.get(status_name, 0) + 1
 
-        status_counts[name] = status_counts.get(name, 0) + 1
-        status_colors[name] = COLORS.get(color, "#9CA3AF")
+        total_pages = number_value(props.get("Total Pages", {}))
+        if total_pages is not None and total_pages > 0:
+            page_values.append(total_pages)
 
-    total = len(records)
-    statuses = []
+        published = number_value(props.get("Published", {}))
+        if published is not None:
+            published_values.append(int(published))
 
-    # Keep Countries statuses in the agreed semantic order.
-    preferred_order = ["Visited", "Wishlist", "No plans", "Без статуса"]
-    names = [name for name in preferred_order if name in status_counts]
-    names.extend(name for name in status_counts if name not in names)
+        if date_value(props.get("Date Finished", {})):
+            finish_dates += 1
 
-    for name in names:
-        count = status_counts[name]
-        statuses.append({
-            "name": name,
-            "count": count,
-            "percent": round(count / total * 100, 1) if total else 0,
-            "color": status_colors[name],
-        })
+        if status_name == "Reading":
+            formula = props.get("Progress %", {}).get("formula", {})
+            progress = formula.get("number")
+            author = rich_text_value(props.get("Author", {}))
+            currently_reading.append({
+                "title": title_value(props.get("Title", {})),
+                "author": author,
+                "progress": progress,
+                "cover": cover_url(props),
+            })
+
+    page_count = len(page_values)
+    total_pages_sum = sum(page_values)
+    metrics = {
+        "total_pages": int(total_pages_sum),
+        "books_with_pages": page_count,
+        "average_pages": round(total_pages_sum / page_count, 2) if page_count else 0,
+        "longest_book": int(max(page_values)) if page_values else 0,
+        "books_with_finish_date": finish_dates,
+    }
+
+    length_ranges = [
+        ("≤ 100", 1, 100),
+        ("101–200", 101, 200),
+        ("201–300", 201, 300),
+        ("301–500", 301, 500),
+        ("> 500", 501, float("inf")),
+    ]
+    length_distribution = []
+    for label, low, high in length_ranges:
+        count = sum(1 for value in page_values if low <= value <= high)
+        length_distribution.append({"label": label, "count": count})
+
+    publication_counts = {}
+    for year in published_values:
+        bucket = publication_bucket(year)
+        publication_counts[bucket] = publication_counts.get(bucket, 0) + 1
+
+    publication_order = [
+        "Before 1800", "1801–1850", "1851–1900", "1901–1950",
+        "1951–2000", "2001–2010", "2011–2020", "2021–2024+"
+    ]
+    publication_timeline = [
+        {"label": label, "count": publication_counts.get(label, 0)}
+        for label in publication_order
+        if publication_counts.get(label, 0)
+    ]
 
     return {
         "total": total,
-        "statuses": statuses,
+        "status": status_counts,
+        "metrics": metrics,
+        "length_distribution": length_distribution,
+        "publication_timeline": publication_timeline,
+        "currently_reading": currently_reading,
+        "genres": [],
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
-def write_json(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as file:
-        json.dump(data, file, ensure_ascii=False, indent=2)
-
-
 def main():
-    # Existing Wishlist dashboard: keep its current property and output unchanged.
+    # Wishlist: preserve the existing dashboard output and property.
     wishlist_records = get_all_records(WISHLIST_DATA_SOURCE_ID)
-    wishlist_stats = build_stats(wishlist_records, "Status", "status")
+    wishlist_stats = build_status_stats(wishlist_records, "Status", "status")
     write_json("public/stats.json", wishlist_stats)
 
-    # New Countries dashboard: read the new Select property.
+    # Countries: use the new Travel status Select property.
     countries_records = get_all_records(COUNTRIES_DATA_SOURCE_ID)
-    countries_stats = build_stats(countries_records, "Travel status", "select")
+    countries_stats = build_status_stats(countries_records, "Travel status", "select")
     write_json("public/countries/stats.json", countries_stats)
 
-    print("=== WISHLIST DASHBOARD ===")
-    print(json.dumps(wishlist_stats, ensure_ascii=False, indent=2))
-    print("=== COUNTRIES DASHBOARD ===")
-    print(json.dumps(countries_stats, ensure_ascii=False, indent=2))
+    # Books: generate a shared data feed for all modular HTML blocks.
+    books_records = get_all_records(BOOKS_DATA_SOURCE_ID)
+    books_data = build_books_data(books_records)
+    write_json("public/books/books-data.json", books_data)
+
+    print("=== WISHLIST ===")
+    print(f"Records: {wishlist_stats['total']}")
+    print("=== COUNTRIES ===")
+    print(f"Records: {countries_stats['total']}")
+    print("=== BOOKS ===")
+    print(json.dumps(books_data, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
