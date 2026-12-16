@@ -1,0 +1,38 @@
+
+name: Migrate Countries Travel Status
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply_changes:
+        description: "Apply changes to Notion?"
+        required: true
+        type: choice
+        options:
+          - "false"
+          - "true"
+        default: "false"
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run migration
+        run: python migrate_countries.py
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          COUNTRIES_DATA_SOURCE_ID: ${{ vars.COUNTRIES_DATA_SOURCE_ID }}
+          APPLY_CHANGES: ${{ inputs.apply_changes }}
+          MAPPING_FILE: countries_travel_status_mapping.json
