@@ -1,0 +1,29 @@
+name: Diagnose Books Database
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Diagnose Books
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          BOOKS_DATA_SOURCE_ID: ${{ vars.BOOKS_DATA_SOURCE_ID }}
+        run: python diagnose_books.py
