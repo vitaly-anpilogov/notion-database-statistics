@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,49 +7,120 @@
 <title>Books — Reading Status</title>
 <style>
 * { box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
 body {
-  margin: 0; padding: 14px; background: #fff; color: #292929;
+  padding: 14px 0;
+  background: #fff;
+  color: #292929;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 13px;
 }
+
 .dashboard {
+  display: block;
   width: 100%;
-  max-width: 560px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
 }
+
 .header { margin-bottom: 16px; }
 h1 { font-size: 19px; margin: 0 0 4px; font-weight: 650; }
 .subtitle { color: #999; font-size: 11px; }
+
 .total {
-  display: flex; justify-content: space-between; align-items: center;
-  background: #fff; border: 1px solid #eaeae7; border-radius: 9px;
-  padding: 13px 15px; margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  background: #fff;
+  border: 1px solid #eaeae7;
+  border-radius: 9px;
+  padding: 13px 15px;
+  margin-bottom: 10px;
 }
 .total-label { color: #777; font-size: 12px; }
-.total-value { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.total-value {
+  font-size: 22px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
 .status-list {
-  background: white; border: 1px solid #eaeae7;
-  border-radius: 9px; padding: 4px 15px;
+  width: 100%;
+  background: white;
+  border: 1px solid #eaeae7;
+  border-radius: 9px;
+  padding: 4px 15px;
 }
 .status-row {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 8px; padding: 11px 0; border-bottom: 1px solid #f0f0ee;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 0;
+  border-bottom: 1px solid #f0f0ee;
 }
 .status-row:last-child { border-bottom: none; }
-.status-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.dot { width: 9px; height: 9px; min-width: 9px; border-radius: 50%; }
-.status-value { display: flex; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.status-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  min-width: 9px;
+  border-radius: 50%;
+}
+.status-value {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .count { font-weight: 650; }
 .percent { color: #999; }
+
 .chart-card {
-  background: white; border: 1px solid #eaeae7; border-radius: 9px;
-  padding: 15px; margin-top: 10px;
+  width: 100%;
+  background: white;
+  border: 1px solid #eaeae7;
+  border-radius: 9px;
+  padding: 15px;
+  margin-top: 10px;
 }
 .chart-title { font-size: 12px; font-weight: 600; margin-bottom: 10px; }
-.chart-wrap { display: flex; justify-content: center; align-items: center; }
-.chart-wrap svg { width: 190px; max-width: 100%; overflow: visible; }
-.footer { color: #aaa; font-size: 10px; text-align: center; margin-top: 14px; }
-.error { color: #bd5555; font-size: 11px; text-align: center; margin-top: 10px; }
+.chart-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+.chart-wrap svg {
+  display: block;
+  width: 190px;
+  max-width: 100%;
+  overflow: visible;
+}
+.footer {
+  color: #aaa;
+  font-size: 10px;
+  text-align: center;
+  margin-top: 14px;
+}
+.error {
+  color: #bd5555;
+  font-size: 11px;
+  text-align: center;
+  margin-top: 10px;
+}
 </style>
 </head>
 <body>
