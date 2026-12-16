@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Books — Reading Status</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 14px; background: #fff; color: #292929;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+}
+.dashboard { max-width: 440px; margin: auto; }
+.header { margin-bottom: 16px; }
+h1 { font-size: 19px; margin: 0 0 4px; font-weight: 650; }
+.subtitle { color: #999; font-size: 11px; }
+.total {
+  display: flex; justify-content: space-between; align-items: center;
+  background: #fff; border: 1px solid #eaeae7; border-radius: 9px;
+  padding: 13px 15px; margin-bottom: 10px;
+}
+.total-label { color: #777; font-size: 12px; }
+.total-value { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.status-list {
+  background: white; border: 1px solid #eaeae7;
+  border-radius: 9px; padding: 4px 15px;
+}
+.status-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 11px 0; border-bottom: 1px solid #f0f0ee;
+}
+.status-row:last-child { border-bottom: none; }
+.status-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.dot { width: 9px; height: 9px; min-width: 9px; border-radius: 50%; }
+.status-value { display: flex; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.count { font-weight: 650; }
+.percent { color: #999; }
+.chart-card {
+  background: white; border: 1px solid #eaeae7; border-radius: 9px;
+  padding: 15px; margin-top: 10px;
+}
+.chart-title { font-size: 12px; font-weight: 600; margin-bottom: 10px; }
+.chart-wrap { display: flex; justify-content: center; align-items: center; }
+.chart-wrap svg { width: 190px; max-width: 100%; overflow: visible; }
+.footer { color: #aaa; font-size: 10px; text-align: center; margin-top: 14px; }
+.error { color: #bd5555; font-size: 11px; text-align: center; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main class="dashboard">
+  <header class="header">
+    <h1>Reading Overview</h1>
+    <div class="subtitle">Your book collection by reading status</div>
+  </header>
+
+  <section class="total">
+    <span class="total-label">Total books</span>
+    <span class="total-value" id="total">—</span>
+  </section>
+
+  <section class="status-list" id="statuses">Loading...</section>
+
+  <section class="chart-card">
+    <div class="chart-title">Reading status distribution</div>
+    <div class="chart-wrap" id="chart"></div>
+  </section>
+
+  <div class="footer" id="updated">Loading statistics...</div>
+  <div class="error" id="error"></div>
+</main>
+
+<script>
+const COLORS = {
+  "To Read": "#9CA3AF",
+  "Reading": "#4D86C6",
+  "Completed": "#399B78"
+};
+const ORDER = ["To Read", "Reading", "Completed"];
+const NS = "http://www.w3.org/2000/svg";
+
+function svgElement(tag, attrs = {}) {
+  const el = document.createElementNS(NS, tag);
+  Object.entries(attrs).forEach(([key, value]) => el.setAttribute(key, value));
+  return el;
+}
+
+function renderChart(statuses, total) {
+  const svg = svgElement("svg", {
+    viewBox: "0 0 200 200",
+    role: "img",
+    "aria-label": "Reading status distribution"
+  });
+  const radius = 72;
+  const circumference = 2 * Math.PI * radius;
+
+  svg.appendChild(svgElement("circle", {
+    cx: 100, cy: 100, r: radius, fill: "none",
+    stroke: "#eeeeeb", "stroke-width": 27
+  }));
+
+  let offset = 0;
+  statuses.forEach(status => {
+    const fraction = total ? status.count / total : 0;
+    const length = circumference * fraction;
+    if (length > 0) {
+      svg.appendChild(svgElement("circle", {
+        cx: 100, cy: 100, r: radius, fill: "none",
+        stroke: status.color, "stroke-width": 27,
+        "stroke-dasharray": `${length} ${circumference - length}`,
+        "stroke-dashoffset": -offset,
+        transform: "rotate(-90 100 100)"
+      }));
+    }
+    offset += length;
+  });
+
+  const centerValue = svgElement("text", {
+    x: 100, y: 96, "text-anchor": "middle",
+    "font-size": 25, "font-weight": 650, fill: "#292929"
+  });
+  centerValue.textContent = total.toLocaleString();
+  svg.appendChild(centerValue);
+
+  const centerLabel = svgElement("text", {
+    x: 100, y: 116, "text-anchor": "middle",
+    "font-size": 10, fill: "#999"
+  });
+  centerLabel.textContent = "BOOKS";
+  svg.appendChild(centerLabel);
+
+  return svg;
+}
+
+function render(data) {
+  const total = Number(data.total || 0);
+  const raw = data.status || {};
+  const names = [...ORDER, ...Object.keys(raw).filter(name => !ORDER.includes(name))];
+
+  const statuses = names
+    .filter(name => Number(raw[name] || 0) > 0)
+    .map(name => ({
+      name,
+      count: Number(raw[name]),
+      percent: total ? Number(raw[name]) / total * 100 : 0,
+      color: COLORS[name] || "#9CA3AF"
+    }));
+
+  document.getElementById("total").textContent = total.toLocaleString();
+
+  const list = document.getElementById("statuses");
+  list.innerHTML = "";
+
+  statuses.forEach(status => {
+    const row = document.createElement("div");
+    row.className = "status-row";
+
+    const name = document.createElement("div");
+    name.className = "status-name";
+
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = status.color;
+
+    const label = document.createElement("span");
+    label.textContent = status.name;
+    name.append(dot, label);
+
+    const value = document.createElement("div");
+    value.className = "status-value";
+
+    const count = document.createElement("span");
+    count.className = "count";
+    count.textContent = status.count.toLocaleString();
+
+    const percent = document.createElement("span");
+    percent.className = "percent";
+    percent.textContent = `${status.percent.toFixed(1)}%`;
+
+    value.append(count, percent);
+    row.append(name, value);
+    list.appendChild(row);
+  });
+
+  const chart = document.getElementById("chart");
+  chart.replaceChildren(renderChart(statuses, total));
+
+  const updated = data.updated_at ? new Date(data.updated_at) : null;
+  document.getElementById("updated").textContent = updated && !isNaN(updated)
+    ? `Updated ${updated.toLocaleString()}`
+    : "Statistics updated";
+}
+
+async function loadData() {
+  try {
+    const response = await fetch(`books-data.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    render(await response.json());
+    document.getElementById("error").textContent = "";
+  } catch (error) {
+    document.getElementById("error").textContent = "Unable to load book statistics. Please try again later.";
+    console.error(error);
+  }
+}
+
+loadData();
+setInterval(loadData, 60000);
+</script>
+</body>
+</html>
