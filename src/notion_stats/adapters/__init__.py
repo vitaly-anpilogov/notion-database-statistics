@@ -1,0 +1,1 @@
+"""Database-specific data adapters."""
