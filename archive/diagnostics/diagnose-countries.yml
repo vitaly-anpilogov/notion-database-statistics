@@ -1,20 +1,11 @@
 
-name: Migrate Countries Travel Status
+name: Diagnose Countries Database
 
 on:
   workflow_dispatch:
-    inputs:
-      apply_changes:
-        description: "Apply changes to Notion?"
-        required: true
-        type: choice
-        options:
-          - "false"
-          - "true"
-        default: "false"
 
 jobs:
-  migrate:
+  diagnose:
     runs-on: ubuntu-latest
 
     steps:
@@ -29,10 +20,15 @@ jobs:
       - name: Install dependencies
         run: pip install requests
 
-      - name: Run migration
-        run: python migrate_countries.py
+      - name: Run Countries diagnostics
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           COUNTRIES_DATA_SOURCE_ID: ${{ vars.COUNTRIES_DATA_SOURCE_ID }}
-          APPLY_CHANGES: ${{ inputs.apply_changes }}
-          MAPPING_FILE: countries_travel_status_mapping.json
+        run: python archive/diagnostics/diagnose_countries.py
+
+      - name: Upload diagnostic report
+        uses: actions/upload-artifact@v4
+        with:
+          name: countries-diagnostic
+          path: countries_diagnostic.json
+          if-no-files-found: error
