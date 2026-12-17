@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import os
 import sys
 import types
 import unittest
@@ -229,9 +230,11 @@ class DashboardDataContractTests(unittest.TestCase):
 
     def test_main_writes_the_three_public_json_paths(self):
         with patch.object(update, "NOTION_TOKEN", "test-token"), \
-             patch.object(update, "WISHLIST_DATA_SOURCE_ID", "wishlist-id"), \
-             patch.object(update, "COUNTRIES_DATA_SOURCE_ID", "countries-id"), \
-             patch.object(update, "BOOKS_DATA_SOURCE_ID", "books-id"), \
+             patch.dict(os.environ, {
+                 "WISHLIST_DATA_SOURCE_ID": "wishlist-id",
+                 "COUNTRIES_DATA_SOURCE_ID": "countries-id",
+                 "BOOKS_DATA_SOURCE_ID": "books-id",
+             }), \
              patch.object(update.NOTION_CLIENT, "get_all_records", return_value=[]) as fetch, \
              patch.object(update, "write_json") as write, \
              contextlib.redirect_stdout(io.StringIO()):

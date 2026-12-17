@@ -12,6 +12,7 @@ class NotionClient:
 
     def __init__(self, token):
         self.base_url = NOTION_BASE_URL
+        self.last_page_count = 0
         self.headers = {
             "Authorization": f"Bearer {token}",
             "Notion-Version": NOTION_VERSION,
@@ -27,6 +28,8 @@ class NotionClient:
         url = f"{self.base_url}/data_sources/{data_source_id}/query"
 
         records = []
+        self.last_page_count = 0
+        seen_cursors = set()
         payload = {"page_size": 100}
 
         while True:
@@ -66,12 +69,17 @@ class NotionClient:
                 )
 
             data = response.json()
+            self.last_page_count += 1
             records.extend(data.get("results", []))
 
             if not data.get("has_more"):
                 break
 
-            payload["start_cursor"] = data.get("next_cursor")
+            next_cursor = data.get("next_cursor")
+            if not next_cursor or next_cursor in seen_cursors:
+                raise RuntimeError("Notion pagination returned an invalid cursor.")
+            seen_cursors.add(next_cursor)
+            payload["start_cursor"] = next_cursor
             time.sleep(0.35)
 
         print(f"Retrieved {len(records)} records from {data_source_id}")

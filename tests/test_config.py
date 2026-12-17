@@ -62,7 +62,11 @@ class DatabaseConfigTests(unittest.TestCase):
 
     def test_main_fails_before_fetch_when_data_source_id_is_missing(self):
         with patch.object(update, "NOTION_TOKEN", "test-token"), \
-             patch.object(update, "WISHLIST_DATA_SOURCE_ID", None), \
+             patch.dict(os.environ, {
+                 "WISHLIST_DATA_SOURCE_ID": "",
+                 "COUNTRIES_DATA_SOURCE_ID": "countries-id",
+                 "BOOKS_DATA_SOURCE_ID": "books-id",
+             }), \
              patch.object(update.NOTION_CLIENT, "get_all_records") as fetch:
             with self.assertRaisesRegex(ValueError, "Missing data source ID for Wishlist"):
                 update.main()
@@ -76,8 +80,10 @@ class DatabaseConfigTests(unittest.TestCase):
 
     def test_main_keeps_database_processing_order(self):
         events = []
-        original_status_builder = update.build_status_stats
-        original_books_builder = update.build_books_data
+        from notion_stats import pipeline
+
+        original_status_builder = pipeline.ADAPTERS["status_summary"]
+        original_books_builder = pipeline.ADAPTERS["books"]
 
         def fetch(source_id):
             events.append(("fetch", source_id))
@@ -95,12 +101,16 @@ class DatabaseConfigTests(unittest.TestCase):
             events.append(("write", path))
 
         with patch.object(update, "NOTION_TOKEN", "test-token"), \
-             patch.object(update, "WISHLIST_DATA_SOURCE_ID", "wishlist-id"), \
-             patch.object(update, "COUNTRIES_DATA_SOURCE_ID", "countries-id"), \
-             patch.object(update, "BOOKS_DATA_SOURCE_ID", "books-id"), \
+             patch.dict(os.environ, {
+                 "WISHLIST_DATA_SOURCE_ID": "wishlist-id",
+                 "COUNTRIES_DATA_SOURCE_ID": "countries-id",
+                 "BOOKS_DATA_SOURCE_ID": "books-id",
+             }), \
              patch.object(update.NOTION_CLIENT, "get_all_records", side_effect=fetch), \
-             patch.object(update, "build_status_stats", side_effect=build_status), \
-             patch.object(update, "build_books_data", side_effect=build_books), \
+             patch.dict(pipeline.ADAPTERS, {
+                 "status_summary": build_status,
+                 "books": build_books,
+             }), \
              patch.object(update, "write_json", side_effect=write), \
              contextlib.redirect_stdout(io.StringIO()):
             update.main()
