@@ -219,7 +219,7 @@ def build_status_stats(records, property_name, property_type):
         statuses.append({
             "name": name,
             "count": count,
-            "percentage": round(count / total * 100, 1) if total else 0,
+            "percent": round(count / total * 100, 1) if total else 0,
             "color": colors.get(name, "gray"),
         })
 
