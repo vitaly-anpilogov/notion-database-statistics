@@ -1,6 +1,7 @@
 """Mocked tests for Books workbook parsing, updates, pagination and reconciliation."""
 
 import json
+import io
 import os
 import sys
 import tempfile
@@ -8,6 +9,7 @@ import types
 import unittest
 import zipfile
 from pathlib import Path
+from contextlib import redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -188,16 +190,38 @@ class BooksEnrichmentTests(unittest.TestCase):
         make_workbook(self.path, count=530)
         pages = [{"id": f"page-{i}", "properties": {}} for i in range(530)]
         fake = SimpleNamespace(
-            get_data_source=lambda _id: {"id": "source", "parent": {"database_id": "db"}, "properties": {}},
-            get_database=lambda _id: {"title": [{"plain_text": "Books"}]},
+            get_data_source=lambda _id: {"object": "data_source", "id": "source-id-1234567890", "parent": {"type": "database_id", "database_id": "database-id-1234567890"}, "properties": {}},
+            get_database=lambda _id: {"object": "database", "id": _id, "title": [{"type": "text", "plain_text": "  bOoKs  "}]},
             get_all_records=lambda _id: pages,
             last_page_count=6,
             update_data_source=lambda *a: self.fail("schema write in dry run"),
             update_page_properties=lambda *a: self.fail("page write in dry run"),
         )
         args = SimpleNamespace(workbook=self.path, output_dir=Path(self.temp.name), apply=False, permissions_confirmed=False)
-        with patch.dict(os.environ, {"NOTION_TOKEN": "secret", "BOOKS_DATA_SOURCE_ID": "source"}), patch.object(update_books, "NotionClient", return_value=fake):
+        output = io.StringIO()
+        with patch.dict(os.environ, {"NOTION_TOKEN": "secret", "BOOKS_DATA_SOURCE_ID": "source-id-1234567890"}), patch.object(update_books, "NotionClient", return_value=fake), redirect_stdout(output):
             self.assertEqual(update_books.run(args), 0)
+        diagnostic = output.getvalue()
+        self.assertIn("Configured data source ID: source-i…7890", diagnostic)
+        self.assertIn("Data source object type: data_source", diagnostic)
+        self.assertIn("Parent object type: database_id", diagnostic)
+        self.assertIn("Parent object ID: database…7890", diagnostic)
+        self.assertIn("Parent database title: bOoKs", diagnostic)
+        self.assertIn("Books identity check: passed", diagnostic)
+
+    def test_non_books_parent_title_fails_identity_check(self):
+        calls = []
+        fake = SimpleNamespace(get_database=lambda database_id: calls.append(database_id) or {
+            "object": "database", "title": [{"text": {"content": "Reading Archive"}}],
+        })
+        output = io.StringIO()
+        source = {"object": "data_source", "parent": {"type": "database_id", "database_id": "db-1234567890123456"}}
+        with redirect_stdout(output):
+            title, passed = update_books._database_parent_identity(fake, source, "source-1234567890123456")
+        self.assertEqual(calls, ["db-1234567890123456"])
+        self.assertEqual(title, "Reading Archive")
+        self.assertFalse(passed)
+        self.assertIn("Books identity check: failed", output.getvalue())
 
 
 if __name__ == "__main__":

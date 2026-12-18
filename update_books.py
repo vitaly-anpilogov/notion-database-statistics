@@ -25,7 +25,44 @@ DEFAULT_WORKBOOK = Path("/Users/vitalii/Downloads/Books_update_review_v3.21.xlsx
 
 
 def _title(obj):
-    return "".join(item.get("plain_text", "") for item in obj.get("title", []))
+    """Extract the database title from Notion's rich-text title field."""
+    title = obj.get("title", [])
+    if isinstance(title, str):
+        return title.strip()
+    if isinstance(title, dict):
+        title = [title]
+    if not isinstance(title, list):
+        return ""
+    return "".join(
+        item.get("plain_text") or (item.get("text") or {}).get("content", "")
+        for item in title
+        if isinstance(item, dict)
+    ).strip()
+
+
+def _short_id(value):
+    value = str(value or "")
+    return f"{value[:8]}…{value[-4:]}" if len(value) > 16 else (value or "<missing>")
+
+
+def _database_parent_identity(client, data_source, configured_data_source_id):
+    """Retrieve and validate the parent database without trusting DS labels."""
+    parent = data_source.get("parent") or {}
+    parent_type = parent.get("type", "<missing>")
+    parent_id = parent.get("database_id") if parent_type == "database_id" else parent.get(parent_type)
+    print(f"Configured data source ID: {_short_id(configured_data_source_id)}")
+    print(f"Data source object type: {data_source.get('object', '<missing>')}")
+    print(f"Parent object type: {parent_type}")
+    print(f"Parent object ID: {_short_id(parent_id)}")
+
+    database_title = ""
+    if parent_type == "database_id" and parent_id:
+        database = client.get_database(parent_id)
+        database_title = _title(database)
+    print(f"Parent database title: {database_title or '<unavailable>'}")
+    passed = database_title.strip().casefold() == "books"
+    print(f"Books identity check: {'passed' if passed else 'failed'}")
+    return database_title, passed
 
 
 def _page_ids(records):
@@ -86,14 +123,10 @@ def run(args):
     data_source = client.get_data_source(data_source_id)
     if data_source.get("id") != data_source_id:
         raise RuntimeError("Configured ID did not resolve to the requested Notion data source.")
-    parent = data_source.get("parent", {})
-    database_id = parent.get("database_id")
-    if not database_id:
-        raise RuntimeError("Books data source has no parent database; identity is ambiguous.")
-    database = client.get_database(database_id)
-    if _title(database) != "Books":
-        raise RuntimeError("Configured data source parent is not named Books; no changes were made.")
-    print("Verified configured data source belongs to the Books database.")
+    database_title, identity_passed = _database_parent_identity(client, data_source, data_source_id)
+    if not identity_passed:
+        actual = database_title if database_title else "<unavailable>"
+        raise RuntimeError(f"Configured data source parent database is {actual!r}, not Books; no changes were made.")
 
     schema = data_source.get("properties", {})
     additions = schema_additions(schema, review)
