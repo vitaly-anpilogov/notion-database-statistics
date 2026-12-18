@@ -19,8 +19,8 @@ python3 -m pip install -r requirements.txt
 python3 update_books.py --workbook /path/to/Books_update_review_v3.21.xlsx
 ```
 
-The default is a dry run. It checks the data source parent is named `Books`,
-validates the 530 workbook records and dictionaries, retrieves the complete
+The default is a dry run. It checks the data source parent is named
+`Reading Book Tracker`, validates the 530 workbook records and dictionaries, retrieves the complete
 Notion data source, and reports the matching plan without writing.
 
 For a strictly read-only Page ID, title, and author comparison that can inspect

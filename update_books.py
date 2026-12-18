@@ -25,6 +25,7 @@ from notion_stats.client import NotionClient  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_WORKBOOK = Path("/Users/vitalii/Downloads/Books_update_review_v3.21.xlsx")
+EXPECTED_BOOKS_DATABASE_TITLE = "Reading Book Tracker"
 
 
 def _title(obj):
@@ -63,7 +64,7 @@ def _database_parent_identity(client, data_source, configured_data_source_id):
         database = client.get_database(parent_id)
         database_title = _title(database)
     print(f"Parent database title: {database_title or '<unavailable>'}")
-    passed = database_title.strip().casefold() == "books"
+    passed = database_title.strip().casefold() == EXPECTED_BOOKS_DATABASE_TITLE.casefold()
     print(f"Books identity check: {'passed' if passed else 'failed'}")
     return database_title, passed
 
@@ -168,7 +169,7 @@ def run(args):
     database_title, identity_passed = _database_parent_identity(client, data_source, data_source_id)
     if not identity_passed:
         actual = database_title if database_title else "<unavailable>"
-        raise RuntimeError(f"Configured data source parent database is {actual!r}, not Books; no changes were made.")
+        raise RuntimeError(f"Configured data source parent database is {actual!r}, not {EXPECTED_BOOKS_DATABASE_TITLE!r}; no changes were made.")
 
     schema = data_source.get("properties", {})
     additions = schema_additions(schema, review)

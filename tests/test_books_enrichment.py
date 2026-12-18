@@ -149,6 +149,15 @@ class BooksEnrichmentTests(unittest.TestCase):
         self.assertEqual(result["notion_duplicate_ids"], ["a"])
         self.assertEqual([x["field"] for x in result["title_author_discrepancies"]], ["Title", "Author"])
 
+    def test_title_and_author_comparison_normalizes_unicode_and_outer_whitespace(self):
+        source = [{"page_id": "same", "source_title": "Cafe\u0301 Book", "source_author": "\u00a0Ren\u00e9e Writer\u00a0"}]
+        notion = [{"id": "same", "properties": {
+            "Title": {"type": "title", "title": [{"plain_text": " \u00a0Caf\u00e9 Book\u00a0 "}]},
+            "Author": {"type": "rich_text", "rich_text": [{"plain_text": "Rene\u0301e Writer "}]},
+        }}]
+        result = books.id_reconciliation(source, notion)
+        self.assertEqual(result["title_author_discrepancies"], [])
+
     def test_update_payload_uses_individual_multi_select_options(self):
         row = {"Year (Review)": 1999, "Pages (Review)": 250, "Genre (Review)": ["Novel", "Memoir"], "Meta-genre (Review)": "Fiction"}
         payload = books.page_update_payload(row)
@@ -212,7 +221,7 @@ class BooksEnrichmentTests(unittest.TestCase):
         pages = [{"id": f"page-{i}", "properties": {}} for i in range(530)]
         fake = SimpleNamespace(
             get_data_source=lambda _id: {"object": "data_source", "id": "source-id-1234567890", "parent": {"type": "database_id", "database_id": "database-id-1234567890"}, "properties": {}},
-            get_database=lambda _id: {"object": "database", "id": _id, "title": [{"type": "text", "plain_text": "  bOoKs  "}]},
+            get_database=lambda _id: {"object": "database", "id": _id, "title": [{"type": "text", "plain_text": "  rEading Book Tracker  "}]},
             get_all_records=lambda _id: pages,
             last_page_count=6,
             update_data_source=lambda *a: self.fail("schema write in dry run"),
@@ -227,7 +236,7 @@ class BooksEnrichmentTests(unittest.TestCase):
         self.assertIn("Data source object type: data_source", diagnostic)
         self.assertIn("Parent object type: database_id", diagnostic)
         self.assertIn("Parent object ID: database…7890", diagnostic)
-        self.assertIn("Parent database title: bOoKs", diagnostic)
+        self.assertIn("Parent database title: rEading Book Tracker", diagnostic)
         self.assertIn("Books identity check: passed", diagnostic)
 
     def test_reconcile_only_reads_records_when_database_title_differs(self):
@@ -270,6 +279,24 @@ class BooksEnrichmentTests(unittest.TestCase):
         self.assertEqual(title, "Reading Archive")
         self.assertFalse(passed)
         self.assertIn("Books identity check: failed", output.getvalue())
+
+    def test_expected_parent_database_title_passes(self):
+        fake = SimpleNamespace(get_database=lambda _id: {"title": [{"plain_text": "Reading Book Tracker"}]})
+        _title, passed = update_books._database_parent_identity(
+            fake,
+            {"object": "data_source", "parent": {"type": "database_id", "database_id": "db"}},
+            "source",
+        )
+        self.assertTrue(passed)
+
+    def test_books_parent_title_fails(self):
+        fake = SimpleNamespace(get_database=lambda _id: {"title": [{"plain_text": "Books"}]})
+        _title, passed = update_books._database_parent_identity(
+            fake,
+            {"object": "data_source", "parent": {"type": "database_id", "database_id": "db"}},
+            "source",
+        )
+        self.assertFalse(passed)
 
 
 if __name__ == "__main__":

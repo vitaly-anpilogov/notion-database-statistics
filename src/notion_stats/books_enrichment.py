@@ -3,6 +3,7 @@
 import csv
 import json
 import re
+import unicodedata
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -115,8 +116,6 @@ def load_review_workbook(path, *, allow_duplicate_page_ids=False):
             raise ValueError(f"Row {row_number} has no Page ID.")
         ids.append(page_id)
         normalized = {"page_id": page_id}
-        normalized["source_title"] = str(row.get("Название", "") or "").strip()
-        normalized["source_author"] = str(row.get("Автор", "") or "").strip()
         for name, (_, source) in REVIEW_FIELDS.items():
             raw = row.get(source)
             if raw is None or str(raw).strip() == "":
@@ -159,9 +158,9 @@ def load_id_reconciliation_workbook(path):
     if missing_columns:
         raise ValueError("Review worksheet is missing reconciliation columns: " + ", ".join(sorted(missing_columns)))
     return [{
-        "page_id": str(row.get("Page ID", "") or "").strip(),
-        "source_title": str(row.get("Название", "") or "").strip(),
-        "source_author": str(row.get("Автор", "") or "").strip(),
+        "page_id": str(row.get("Page ID", "") or ""),
+        "source_title": str(row.get("Название", "") or ""),
+        "source_author": str(row.get("Автор", "") or ""),
     } for row in rows]
 
 
@@ -253,15 +252,17 @@ def id_reconciliation(review_records, notion_records):
         source_rows = source_groups[page_id]
         notion_pages = notion_groups[page_id]
         excel_values = {
-            "Title": sorted(row.get("source_title", "") for row in source_rows),
-            "Author": sorted(row.get("source_author", "") for row in source_rows),
+            "Title": sorted((row.get("source_title", "") for row in source_rows), key=normalize_comparison_text),
+            "Author": sorted((row.get("source_author", "") for row in source_rows), key=normalize_comparison_text),
         }
         notion_values = {
-            "Title": sorted(_notion_page_title(page) for page in notion_pages),
-            "Author": sorted(_notion_page_author(page) for page in notion_pages),
+            "Title": sorted((_notion_page_title(page) for page in notion_pages), key=normalize_comparison_text),
+            "Author": sorted((_notion_page_author(page) for page in notion_pages), key=normalize_comparison_text),
         }
         for field in ("Title", "Author"):
-            if excel_values[field] != notion_values[field]:
+            normalized_excel = [normalize_comparison_text(value) for value in excel_values[field]]
+            normalized_notion = [normalize_comparison_text(value) for value in notion_values[field]]
+            if normalized_excel != normalized_notion:
                 title_author_discrepancies.append({
                     "page_id": page_id,
                     "field": field,
@@ -281,6 +282,11 @@ def id_reconciliation(review_records, notion_records):
         "notion_pages_missing_id": sum(1 for page in notion_records if not page.get("id")),
         "title_author_discrepancies": title_author_discrepancies,
     }
+
+
+def normalize_comparison_text(value):
+    """Normalize Unicode canonically and trim surrounding Unicode whitespace."""
+    return unicodedata.normalize("NFC", str(value or "")).strip()
 
 
 def _notion_page_title(page):
