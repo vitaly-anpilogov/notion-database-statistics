@@ -14,6 +14,8 @@ BOOKS_PUBLIC_KEYS = frozenset({
     "publication_timeline",
     "genres",
     "genre_configured",
+    "meta_genres",
+    "meta_genre_configured",
     "updated_at",
 })
 BOOKS_METRIC_KEYS = frozenset({
@@ -23,7 +25,10 @@ BOOKS_METRIC_KEYS = frozenset({
     "longest_book",
     "books_with_finish_date",
 })
-_SAFE_SOURCE_PROPERTIES = {"status", "genre", "totalpages", "published", "datefinished"}
+_SAFE_SOURCE_PROPERTIES = {
+    "status", "genre", "metagenre", "genrereview", "metagenrereview",
+    "totalpages", "published", "datefinished",
+}
 
 
 def publication_bucket(year):
@@ -90,6 +95,34 @@ def _has_genre_property(records):
     )
 
 
+def _meta_genre_counts(records, total):
+    """Count each selected Meta-genre and its share of the full library."""
+    counts = {}
+    for record in records:
+        prop = record.get("properties", {}).get("Meta-genre", {})
+        if prop.get("type") != "select":
+            continue
+        selected = prop.get("select") or {}
+        name = selected.get("name") if isinstance(selected, dict) else None
+        if name:
+            counts[name] = counts.get(name, 0) + 1
+    return [
+        {
+            "name": name,
+            "count": count,
+            "percent": round(count / total * 100, 1) if total else 0.0,
+        }
+        for name, count in sorted(counts.items(), key=lambda item: (-item[1], item[0].casefold()))
+    ]
+
+
+def _has_meta_genre_property(records):
+    return any(
+        record.get("properties", {}).get("Meta-genre", {}).get("type") == "select"
+        for record in records
+    )
+
+
 def validate_public_books_data(data, records=None, secret_values=()):
     """Enforce an aggregate-only Books feed schema and reject source leaks."""
     import json
@@ -128,6 +161,17 @@ def validate_public_books_data(data, records=None, secret_values=()):
             "genres contains non-aggregate entries")
     require(type(data["genre_configured"]) is bool,
             "genre_configured must be a boolean")
+    require(isinstance(data["meta_genres"], list), "meta_genres must be an aggregate list")
+    require(all(
+        isinstance(item, dict) and set(item) == {"name", "count", "percent"}
+        and isinstance(item["name"], str) and item["name"]
+        and type(item["count"]) is int and 0 <= item["count"] <= data["total"]
+        and type(item["percent"]) is float and 0 <= item["percent"] <= 100
+        and item["percent"] == (round(item["count"] / data["total"] * 100, 1) if data["total"] else 0.0)
+        for item in data["meta_genres"]
+    ), "meta_genres contains invalid counts or percentages")
+    require(type(data["meta_genre_configured"]) is bool,
+            "meta_genre_configured must be a boolean")
     require(sum(data["status"].values()) == data["total"],
             "status counts do not sum to total")
     has_source_records = records is not None
@@ -319,5 +363,7 @@ def build_books_data(records):
         "publication_timeline": publication_timeline,
         "genres": _genre_counts(records),
         "genre_configured": _has_genre_property(records),
+        "meta_genres": _meta_genre_counts(records, total),
+        "meta_genre_configured": _has_meta_genre_property(records),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }

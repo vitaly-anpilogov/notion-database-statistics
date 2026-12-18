@@ -143,7 +143,8 @@ class DashboardDataContractTests(unittest.TestCase):
 
         self.assertEqual(set(result), {
             "total", "status", "metrics", "length_distribution",
-            "publication_timeline", "genres", "genre_configured", "updated_at",
+            "publication_timeline", "genres", "genre_configured", "meta_genres",
+            "meta_genre_configured", "updated_at",
         })
         self.assertEqual(result["total"], 11)
         self.assertEqual(result["status"], {
@@ -175,6 +176,8 @@ class DashboardDataContractTests(unittest.TestCase):
         ])
         self.assertEqual(result["genres"], [])
         self.assertFalse(result["genre_configured"])
+        self.assertEqual(result["meta_genres"], [])
+        self.assertFalse(result["meta_genre_configured"])
         self.assertNotIn("currently_reading", result)
         self.assertNotIn("Alpha", str(result))
         self.assertNotIn("https://example.test/cover.jpg", str(result))
@@ -219,6 +222,8 @@ class DashboardDataContractTests(unittest.TestCase):
         self.assertEqual(books_result["publication_timeline"], [])
         self.assertEqual(books_result["genres"], [])
         self.assertFalse(books_result["genre_configured"])
+        self.assertEqual(books_result["meta_genres"], [])
+        self.assertFalse(books_result["meta_genre_configured"])
         self.assert_updated_at(books_result)
 
     def test_books_genres_use_only_the_dedicated_property(self):
@@ -241,6 +246,38 @@ class DashboardDataContractTests(unittest.TestCase):
         self.assertTrue(result["genre_configured"])
         self.assertNotIn("Mystery recommendation", str(result))
         self.assertEqual(validate_public_books_data(result, records), result)
+
+    def test_meta_genres_are_sorted_and_percent_uses_full_library_total(self):
+        records = [
+            {"properties": {"Meta-genre": {"type": "select", "select": {"name": "Fiction"}}, "Meta-genre (Review)": {"type": "select", "select": {"name": "Fiction"}}}},
+            {"properties": {"Meta-genre": {"type": "select", "select": {"name": "Fiction"}}, "Meta-genre (Review)": {"type": "select", "select": {"name": "Fiction"}}}},
+            {"properties": {"Meta-genre": {"type": "select", "select": {"name": "Poetry"}}, "Meta-genre (Review)": {"type": "select", "select": {"name": "Poetry"}}}},
+            {"properties": {"Meta-genre": {"type": "select", "select": None}, "Meta-genre (Review)": {"type": "select", "select": None}}},
+            {"properties": {"Status": {"type": "status", "status": {"name": "Reading"}}}},
+        ]
+        result = update.build_books_data(records)
+        self.assertEqual(result["total"], 5)
+        self.assertEqual(result["meta_genres"], [
+            {"name": "Fiction", "count": 2, "percent": 40.0},
+            {"name": "Poetry", "count": 1, "percent": 20.0},
+        ])
+        self.assertTrue(result["meta_genre_configured"])
+        self.assertEqual(validate_public_books_data(result, records), result)
+
+        invalid = {**result, "meta_genres": [
+            {"name": "Fiction", "count": 2, "percent": 66.7},
+        ]}
+        with self.assertRaisesRegex(ValueError, "meta_genres contains invalid"):
+            validate_public_books_data(invalid, records)
+
+    def test_meta_genre_dashboard_is_registered_and_uses_books_feed(self):
+        page = (REPOSITORY_ROOT / "public/books/meta-genres.html").read_text(encoding="utf-8")
+        index = (REPOSITORY_ROOT / "public/books/README.txt").read_text(encoding="utf-8")
+        self.assertIn("/books/meta-genres.html", index)
+        self.assertIn("fetch('books-data.json", page)
+        self.assertIn("data.meta_genres", page)
+        self.assertIn("item.percent", page)
+        self.assertIn("data.meta_genre_configured", page)
 
     def test_books_public_validator_rejects_record_fields_and_source_leaks(self):
         safe = update.build_books_data([])

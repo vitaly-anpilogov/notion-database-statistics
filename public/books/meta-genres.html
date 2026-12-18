@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Books by Meta-genre</title>
+<style>
+:root{--ink:#252525;--muted:#888;--line:#e9e9e7;--bar:#91b9e8}
+*{box-sizing:border-box}
+html,body{width:100%;min-width:0;margin:0;background:#fff;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{padding:12px;font-size:14px}
+.card{width:100%;min-width:0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff}
+h2{margin:0 0 14px;font-size:16px}
+.chart{display:flex;flex-direction:column;gap:2px}
+.row{display:grid;grid-template-columns:minmax(90px,1.15fr) minmax(55px,3fr) 42px 52px;align-items:center;gap:9px;min-height:37px;padding:5px 0;border-bottom:1px solid #f0f0ef}
+.row:last-child{border:0}
+.name{min-width:0;overflow-wrap:anywhere;font-size:13px}
+.track{height:10px;overflow:hidden;border-radius:99px;background:#eee}
+.fill{height:100%;border-radius:99px;background:var(--bar)}
+.count,.share{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.share{color:var(--muted);font-size:12px}
+.notice{padding:16px;border-radius:10px;background:#fafafa;color:#777;font-size:13px;line-height:1.5}
+@media(max-width:520px){body{padding:8px}.card{padding:12px}.row{grid-template-columns:minmax(75px,1.2fr) minmax(45px,2fr) 34px 46px;gap:6px}.name{font-size:12px}.share{font-size:11px}}
+</style>
+</head>
+<body>
+<main id="root"></main>
+<script>
+async function getData(){const response=await fetch('books-data.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('data');return response.json()}
+function showNotice(message){const notice=document.createElement('section');notice.className='card';const heading=document.createElement('h2');heading.textContent='Books by Meta-genre';const body=document.createElement('div');body.className='notice';body.textContent=message;notice.append(heading,body);document.getElementById('root').replaceChildren(notice)}
+getData().then(data=>{
+  if(!data.meta_genre_configured){showNotice('Meta-genre data is not available in the Books feed yet.');return}
+  const entries=Array.isArray(data.meta_genres)?[...data.meta_genres]:[];
+  if(!entries.length){showNotice('No books currently have a Meta-genre value.');return}
+  entries.sort((a,b)=>(Number(b.count)||0)-(Number(a.count)||0)||String(a.name).localeCompare(String(b.name)));
+  const maximum=Math.max(1,...entries.map(item=>Number(item.count)||0));
+  const card=document.createElement('section');card.className='card';
+  const heading=document.createElement('h2');heading.textContent='Books by Meta-genre';card.appendChild(heading);
+  const chart=document.createElement('div');chart.className='chart';chart.setAttribute('role','list');
+  for(const item of entries){
+    const count=Number(item.count)||0;
+    const row=document.createElement('div');row.className='row';row.setAttribute('role','listitem');
+    const name=document.createElement('span');name.className='name';name.textContent=item.name;
+    const track=document.createElement('div');track.className='track';track.setAttribute('role','img');track.setAttribute('aria-label',`${item.name}: ${count} books`);
+    const fill=document.createElement('div');fill.className='fill';fill.style.width=`${Math.max(0,count)/maximum*100}%`;track.appendChild(fill);
+    const value=document.createElement('b');value.className='count';value.textContent=count.toLocaleString('en-US');
+    const share=document.createElement('span');share.className='share';share.textContent=`${Number(item.percent||0).toFixed(1)}%`;
+    row.append(name,track,value,share);chart.appendChild(row);
+  }
+  card.appendChild(chart);document.getElementById('root').replaceChildren(card);
+}).catch(()=>showNotice('Books data feed is not available yet.'));
+</script>
+</body>
+</html>
