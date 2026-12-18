@@ -1,0 +1,56 @@
+name: Complete Books Current Page
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview affected records or update Current Page for Completed books
+        type: choice
+        options:
+          - dry-run
+          - apply
+        default: dry-run
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  complete-books:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Notion client dependency
+        run: python -m pip install "requests>=2.32.0,<3.0.0"
+
+      - name: Update Current Page for Completed books
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          BOOKS_DATA_SOURCE_ID: ${{ vars.BOOKS_DATA_SOURCE_ID }}
+          RUN_MODE: ${{ inputs.mode }}
+        run: |
+          if [ -z "$NOTION_TOKEN" ]; then
+            echo "Configure the NOTION_TOKEN repository secret."
+            exit 1
+          fi
+          if [ -z "$BOOKS_DATA_SOURCE_ID" ]; then
+            echo "Configure the BOOKS_DATA_SOURCE_ID repository variable."
+            exit 1
+          fi
+          python scripts/complete_books_current_page.py --mode "$RUN_MODE"
+
+      - name: Upload execution log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: completed-books-current-page-${{ github.run_id }}
+          path: Completed_Books_Current_Page_Update.log
+          if-no-files-found: warn
+          retention-days: 1
