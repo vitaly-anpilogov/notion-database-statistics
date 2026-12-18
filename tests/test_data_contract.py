@@ -270,6 +270,16 @@ class DashboardDataContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "meta_genres contains invalid"):
             validate_public_books_data(invalid, records)
 
+    def test_allowed_meta_genre_label_can_match_unrelated_book_text(self):
+        records = [{"properties": {
+            "Title": {"type": "title", "title": [{"plain_text": "Fiction"}]},
+            "Author": {"type": "rich_text", "rich_text": [{"plain_text": "History"}]},
+            "Meta-genre": {"type": "select", "select": {"name": "Fiction"}},
+        }}]
+        result = update.build_books_data(records)
+        self.assertEqual(result["meta_genres"], [{"name": "Fiction", "count": 1, "percent": 100.0}])
+        self.assertEqual(validate_public_books_data(result, records), result)
+
     def test_meta_genre_dashboard_is_registered_and_uses_books_feed(self):
         page = (REPOSITORY_ROOT / "public/books/meta-genres.html").read_text(encoding="utf-8")
         index = (REPOSITORY_ROOT / "public/books/README.txt").read_text(encoding="utf-8")

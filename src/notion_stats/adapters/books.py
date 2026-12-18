@@ -29,6 +29,9 @@ _SAFE_SOURCE_PROPERTIES = {
     "status", "genre", "metagenre", "genrereview", "metagenrereview",
     "totalpages", "published", "datefinished",
 }
+_PUBLIC_DIMENSION_PROPERTIES = {
+    "status", "genre", "metagenre", "genrereview", "metagenrereview",
+}
 
 
 def publication_bucket(year):
@@ -194,6 +197,7 @@ def validate_public_books_data(data, records=None, secret_values=()):
 
     forbidden_values = {value for value in secret_values if isinstance(value, str) and value}
     forbidden_exact_values = set()
+    allowed_dimension_values = set()
     for record in source_records:
         for key in ("id", "url"):
             value = record.get(key)
@@ -201,11 +205,17 @@ def validate_public_books_data(data, records=None, secret_values=()):
                 forbidden_exact_values.add(value)
         for name, prop in record.get("properties", {}).items():
             normalized = "".join(char for char in name.casefold() if char.isalnum())
+            if normalized in _PUBLIC_DIMENSION_PROPERTIES:
+                allowed_dimension_values.update(_property_texts(prop))
             if normalized in _SAFE_SOURCE_PROPERTIES:
                 continue
             texts = _property_texts(prop)
             # No non-aggregate property text may be republished as a label.
             forbidden_exact_values.update(texts)
+    # A book title/author can coincidentally equal an allowed category such as
+    # "History". The dashboard emits that string only from the dedicated
+    # dimension properties, so the duplicate occurrence is not a record leak.
+    forbidden_exact_values.difference_update(allowed_dimension_values)
     public_strings = set()
 
     def collect_strings(value):
