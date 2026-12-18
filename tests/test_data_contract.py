@@ -33,6 +33,7 @@ except ModuleNotFoundError:
     sys.modules["requests"] = requests_stub
 
 import update  # noqa: E402
+from notion_stats.adapters.books import validate_public_books_data  # noqa: E402
 
 
 def status_record(name, color="gray", property_name="Status", property_type="status"):
@@ -142,7 +143,7 @@ class DashboardDataContractTests(unittest.TestCase):
 
         self.assertEqual(set(result), {
             "total", "status", "metrics", "length_distribution",
-            "publication_timeline", "currently_reading", "genres", "updated_at",
+            "publication_timeline", "genres", "genre_configured", "updated_at",
         })
         self.assertEqual(result["total"], 11)
         self.assertEqual(result["status"], {
@@ -172,13 +173,11 @@ class DashboardDataContractTests(unittest.TestCase):
             {"label": "2001–2010", "count": 1},
             {"label": "2021–2024+", "count": 1},
         ])
-        self.assertEqual(result["currently_reading"], [
-            {"title": "Alpha", "author": "A", "progress": 0.25,
-             "cover": "https://example.test/cover.jpg"},
-            {"title": "", "author": "", "progress": None, "cover": None},
-            {"title": "", "author": "", "progress": None, "cover": None},
-        ])
         self.assertEqual(result["genres"], [])
+        self.assertFalse(result["genre_configured"])
+        self.assertNotIn("currently_reading", result)
+        self.assertNotIn("Alpha", str(result))
+        self.assertNotIn("https://example.test/cover.jpg", str(result))
         self.assertIs(type(result["total"]), int)
         self.assertEqual(set(result["metrics"]), {
             "total_pages", "books_with_pages", "average_pages", "longest_book",
@@ -194,12 +193,6 @@ class DashboardDataContractTests(unittest.TestCase):
         for item in result["publication_timeline"]:
             self.assertEqual(set(item), {"label", "count"})
             self.assertIs(type(item["count"]), int)
-        for item in result["currently_reading"]:
-            self.assertEqual(set(item), {"title", "author", "progress", "cover"})
-            self.assertIs(type(item["title"]), str)
-            self.assertIs(type(item["author"]), str)
-            self.assertTrue(item["progress"] is None or type(item["progress"]) in (int, float))
-            self.assertTrue(item["cover"] is None or type(item["cover"]) is str)
         self.assert_updated_at(result)
 
     def test_empty_inputs_have_explicit_contracts(self):
@@ -224,9 +217,52 @@ class DashboardDataContractTests(unittest.TestCase):
             {"label": "> 500", "count": 0},
         ])
         self.assertEqual(books_result["publication_timeline"], [])
-        self.assertEqual(books_result["currently_reading"], [])
         self.assertEqual(books_result["genres"], [])
+        self.assertFalse(books_result["genre_configured"])
         self.assert_updated_at(books_result)
+
+    def test_books_genres_use_only_the_dedicated_property(self):
+        records = [
+            {"properties": {
+                "Status": {"type": "status", "status": {"name": "Reading"}},
+                "Genre": {"type": "multi_select", "multi_select": [
+                    {"name": "Fantasy"}, {"name": "Adventure"},
+                ]},
+                "Why to Read": {"type": "rich_text", "rich_text": [
+                    {"plain_text": "Mystery recommendation"},
+                ]},
+            }},
+        ]
+        result = update.build_books_data(records)
+        self.assertEqual(result["genres"], [
+            {"name": "Adventure", "count": 1},
+            {"name": "Fantasy", "count": 1},
+        ])
+        self.assertTrue(result["genre_configured"])
+        self.assertNotIn("Mystery recommendation", str(result))
+        self.assertEqual(validate_public_books_data(result, records), result)
+
+    def test_books_public_validator_rejects_record_fields_and_source_leaks(self):
+        safe = update.build_books_data([])
+        for unsafe in (
+            {**safe, "currently_reading": []},
+            {**safe, "metrics": {**safe["metrics"], "notes": []}},
+            {**safe, "genres": [{"name": "Fantasy", "count": 1, "page_id": "abc"}]},
+            {**safe, "publication_timeline": [{"title": "Private Title", "count": 1}]},
+        ):
+            with self.subTest(unsafe=unsafe):
+                with self.assertRaisesRegex(ValueError, "allowlist|aggregate"):
+                    validate_public_books_data(unsafe)
+
+        source = [{"id": "page-identifier", "properties": {
+            "Title": {"type": "title", "title": [{"plain_text": "Private Title"}]},
+            "Status": {"type": "status", "status": {"name": "Reading"}},
+        }}]
+        leaked_label = {**safe, "total": 1, "status": {"Private Title": 1}}
+        with self.assertRaisesRegex(ValueError, "source record text"):
+            validate_public_books_data(leaked_label, source)
+        with self.assertRaisesRegex(ValueError, "secret value"):
+            validate_public_books_data(safe, secret_values=("To Read",),)
 
     def test_main_writes_the_three_public_json_paths(self):
         with patch.object(update, "NOTION_TOKEN", "test-token"), \

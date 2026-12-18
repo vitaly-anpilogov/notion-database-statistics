@@ -1,142 +1,91 @@
+"""Read-only Books diagnostics that logs aggregate counts only."""
 
 import os
-import json
-import requests
+import sys
 from collections import Counter
 
-TOKEN = os.environ["NOTION_TOKEN"]
-DATA_SOURCE_ID = os.environ["BOOKS_DATA_SOURCE_ID"]
+import requests
 
-HEADERS = {
-    "Authorization": f"Bearer {TOKEN}",
-    "Notion-Version": "2025-09-03",
-    "Content-Type": "application/json",
-}
 
 BASE = "https://api.notion.com/v1"
+NOTION_VERSION = "2025-09-03"
+PROPERTY_TYPES = (
+    "title", "rich_text", "number", "select", "multi_select", "status", "date",
+    "checkbox", "url", "email", "phone_number", "formula", "relation", "rollup",
+    "people", "files", "created_time", "created_by", "last_edited_time",
+    "last_edited_by", "unique_id", "verification", "button", "place", "unknown",
+)
 
 
-def api_get(path):
-    response = requests.get(
-        BASE + path, headers=HEADERS, timeout=30
-    )
-    response.raise_for_status()
-    return response.json()
+def get_headers(token):
+    return {
+        "Authorization": f"Bearer {token}",
+        "Notion-Version": NOTION_VERSION,
+        "Content-Type": "application/json",
+    }
 
 
-def api_post(path, payload):
-    response = requests.post(
-        BASE + path, headers=HEADERS,
-        json=payload, timeout=30
-    )
-    response.raise_for_status()
-    return response.json()
-
-
-def get_all_pages():
+def get_all_pages(data_source_id, headers):
     pages = []
     payload = {"page_size": 100}
+    seen_cursors = set()
 
     while True:
-        result = api_post(
-            f"/data_sources/{DATA_SOURCE_ID}/query", payload
+        response = requests.post(
+            f"{BASE}/data_sources/{data_source_id}/query",
+            headers=headers,
+            json=payload,
+            timeout=30,
         )
-        pages.extend(result["results"])
+        response.raise_for_status()
+        result = response.json()
+        pages.extend(result.get("results", []))
 
         if not result.get("has_more"):
-            break
+            return pages
 
-        payload["start_cursor"] = result["next_cursor"]
-
-    return pages
+        cursor = result.get("next_cursor")
+        if not cursor or cursor in seen_cursors:
+            raise RuntimeError("Notion pagination returned an invalid cursor.")
+        seen_cursors.add(cursor)
+        payload["start_cursor"] = cursor
 
 
 def main():
-    schema = api_get(f"/data_sources/{DATA_SOURCE_ID}")
-    pages = get_all_pages()
+    token = os.environ.get("NOTION_TOKEN")
+    data_source_id = os.environ.get("BOOKS_DATA_SOURCE_ID")
+    if not token or not data_source_id:
+        print("Books diagnosis requires configured access.", file=sys.stderr)
+        return 1
 
-    print("\n=== BOOKS DATABASE DIAGNOSTICS ===")
-    print("Total records:", len(pages))
-
-    print("\n=== DATABASE PROPERTIES ===")
-
-    properties = schema.get("properties", {})
-
-    for name, prop in properties.items():
-        print(f"\n{name}")
-        print("  Type:", prop.get("type"))
-
-        prop_type = prop.get("type")
-
-        if prop_type in ("select", "status", "multi_select"):
-            options = prop.get(prop_type, {}).get("options", [])
-            print("  Options:", [
-                {"name": o["name"], "color": o.get("color")}
-                for o in options
-            ])
-
-    print("\n=== VALUE COUNTS ===")
-
-    for name, prop in properties.items():
-        prop_type = prop.get("type")
-
-        if prop_type not in ("select", "status", "multi_select"):
-            continue
-
-        counts = Counter()
-
-        for page in pages:
-            value = page.get("properties", {}).get(name, {})
-            selected = value.get(prop_type)
-
-            if prop_type == "multi_select":
-                names = [x["name"] for x in (selected or [])]
-            else:
-                names = [selected["name"]] if selected else ["(empty)"]
-
-            counts.update(names)
-
-        print(f"\n{name}:")
-        for value, count in counts.most_common():
-            print(f"  {value}: {count}")
-
-    print("\n=== NUMBER PROPERTY STATISTICS ===")
-
-    for name, prop in properties.items():
-        if prop.get("type") != "number":
-            continue
-
-        values = []
-
-        for page in pages:
-            value = page.get("properties", {}).get(name, {})
-            number = value.get("number")
-            if number is not None:
-                values.append(number)
-
-        if values:
-            print(f"\n{name}:")
-            print("  Filled:", len(values))
-            print("  Min:", min(values))
-            print("  Max:", max(values))
-            print("  Sum:", sum(values))
-            print("  Average:", round(sum(values) / len(values), 2))
-
-    print("\n=== DATE PROPERTY COVERAGE ===")
-
-    for name, prop in properties.items():
-        if prop.get("type") != "date":
-            continue
-
-        filled = sum(
-            1 for page in pages
-            if page.get("properties", {}).get(name, {})
-              .get("date")
+    headers = get_headers(token)
+    try:
+        schema_response = requests.get(
+            f"{BASE}/data_sources/{data_source_id}",
+            headers=headers,
+            timeout=30,
         )
-        print(f"{name}: {filled}/{len(pages)}")
+        schema_response.raise_for_status()
+        schema = schema_response.json()
+        pages = get_all_pages(data_source_id, headers)
+    except Exception:
+        # Do not log request exceptions, response bodies, URLs, or page data.
+        print("Books diagnosis failed. Check workflow configuration and Notion access.", file=sys.stderr)
+        return 1
 
-    print("\n=== DIAGNOSTICS COMPLETE ===")
+    property_type_counts = Counter()
+    for prop in schema.get("properties", {}).values():
+        prop_type = prop.get("type", "unknown")
+        property_type_counts[prop_type if prop_type in PROPERTY_TYPES else "other"] += 1
+    print("=== BOOKS DATABASE DIAGNOSTICS (AGGREGATE ONLY) ===")
+    print(f"Total records: {len(pages)}")
+    print(f"Total properties: {sum(property_type_counts.values())}")
+    print("Property counts by type:")
+    for prop_type, count in sorted(property_type_counts.items()):
+        print(f"  {prop_type}: {count}")
+    print("Record values, property names, IDs, and URLs are not logged.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

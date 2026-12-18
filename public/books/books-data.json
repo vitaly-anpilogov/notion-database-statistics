@@ -1,0 +1,50 @@
+{
+  "total": 2,
+  "status": {
+    "To Read": 0,
+    "Reading": 1,
+    "Completed": 1
+  },
+  "metrics": {
+    "total_pages": 500,
+    "books_with_pages": 2,
+    "average_pages": 250.0,
+    "longest_book": 320,
+    "books_with_finish_date": 1
+  },
+  "length_distribution": [
+    {
+      "label": "≤ 100",
+      "count": 0
+    },
+    {
+      "label": "101–200",
+      "count": 1
+    },
+    {
+      "label": "201–300",
+      "count": 0
+    },
+    {
+      "label": "301–500",
+      "count": 1
+    },
+    {
+      "label": "> 500",
+      "count": 0
+    }
+  ],
+  "publication_timeline": [
+    {
+      "label": "1951–2000",
+      "count": 1
+    },
+    {
+      "label": "2021–2024+",
+      "count": 1
+    }
+  ],
+  "genres": [],
+  "genre_configured": false,
+  "updated_at": "2026-12-17T23:43:57.244552+00:00"
+}

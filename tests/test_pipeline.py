@@ -21,6 +21,7 @@ except ModuleNotFoundError:
     sys.modules["requests"] = requests_stub
 
 from notion_stats.config import DATABASES  # noqa: E402
+from notion_stats.adapters.books import build_books_data  # noqa: E402
 from notion_stats.pipeline import run_pipeline  # noqa: E402
 
 
@@ -34,9 +35,11 @@ class PipelineTests(unittest.TestCase):
 
     def test_processes_all_databases_with_configured_adapters_and_paths(self):
         client = Mock()
-        client.get_all_records.side_effect = [["wishlist"], ["countries"], ["books"]]
+        books_records = [{"properties": {}}]
+        client.get_all_records.side_effect = [["wishlist"], ["countries"], books_records]
         status_adapter = Mock(side_effect=[{"feed": "wishlist"}, {"feed": "countries"}])
-        books_adapter = Mock(return_value={"feed": "books"})
+        books_result = build_books_data(books_records)
+        books_adapter = Mock(return_value=books_result)
         writer = Mock()
 
         run_pipeline(
@@ -55,11 +58,11 @@ class PipelineTests(unittest.TestCase):
             unittest.mock.call(["wishlist"], property_name="Status", property_type="status"),
             unittest.mock.call(["countries"], property_name="Travel status", property_type="select"),
         ])
-        books_adapter.assert_called_once_with(["books"])
+        books_adapter.assert_called_once_with(books_records)
         self.assertEqual(writer.call_args_list, [
             unittest.mock.call("public/stats.json", {"feed": "wishlist"}),
             unittest.mock.call("public/countries/stats.json", {"feed": "countries"}),
-            unittest.mock.call("public/books/books-data.json", {"feed": "books"}),
+            unittest.mock.call("public/books/books-data.json", books_result),
         ])
         self.assertEqual(list(DATABASES), ["wishlist", "countries", "books"])
 
@@ -132,6 +135,27 @@ class PipelineTests(unittest.TestCase):
 
         client.get_all_records.assert_called_once_with("wishlist-id")
         writer.assert_called_once_with("public/stats.json", {"feed": "wishlist"})
+
+    def test_books_feed_validation_blocks_secret_values_before_writing(self):
+        client = Mock()
+        client.get_all_records.return_value = []
+        result = build_books_data([])
+        result["updated_at"] = "fixture-notion-token-value"
+        writer = Mock()
+
+        with self.assertRaisesRegex(ValueError, "secret value"):
+            run_pipeline(
+                client,
+                databases={"books": DATABASES["books"]},
+                adapters={"books": Mock(return_value=result)},
+                environ={
+                    "BOOKS_DATA_SOURCE_ID": "books-id",
+                    "NOTION_TOKEN": "fixture-notion-token-value",
+                },
+                writer=writer,
+            )
+
+        writer.assert_not_called()
 
 
 if __name__ == "__main__":

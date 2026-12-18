@@ -2,7 +2,7 @@
 
 import os
 
-from notion_stats.adapters.books import build_books_data
+from notion_stats.adapters.books import build_books_data, validate_public_books_data
 from notion_stats.adapters.status_summary import build_status_stats
 from notion_stats.config import DATABASES
 from notion_stats.output import write_json
@@ -46,5 +46,12 @@ def run_pipeline(
         records = notion_client.get_all_records(data_source_ids[internal_name])
         adapter = adapters[config.adapter_id]
         result = adapter(records, **dict(config.adapter_options))
+        if internal_name == "books":
+            secret_values = tuple(
+                value for key, value in environment.items()
+                if any(marker in key.casefold() for marker in ("token", "secret", "password", "credential", "private_key"))
+                and isinstance(value, str) and value
+            )
+            validate_public_books_data(result, records, secret_values)
         writer(config.output_json_path, result)
         print(f"Records: {len(records)}")

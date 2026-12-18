@@ -1,4 +1,4 @@
-"""Read-only export of every page in the configured Books data source."""
+"""Local-only read-only export of every page in the configured Books data source."""
 
 import csv
 import io
@@ -178,10 +178,13 @@ def make_report(records, page_count):
 
 
 def run_export():
+    if os.environ.get("GITHUB_ACTIONS", "").casefold() == "true":
+        raise RuntimeError("The full Books export is local-only and cannot run in GitHub Actions.")
+
     token = os.environ.get("NOTION_TOKEN")
     data_source_id = os.environ.get("BOOKS_DATA_SOURCE_ID")
     if not token or not data_source_id:
-        raise RuntimeError("Required GitHub Actions environment variables are unavailable.")
+        raise RuntimeError("Required local environment variables are unavailable.")
 
     client = NotionClient(token)
     # The existing client logs the data source ID; suppress its stdout for this export.
