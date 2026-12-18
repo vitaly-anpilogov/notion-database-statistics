@@ -33,6 +33,15 @@ jobs:
       - name: Run migration
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-          BOOKS_DATA_SOURCE_ID: ${{ secrets.BOOKS_DATA_SOURCE_ID }}
+          BOOKS_DATA_SOURCE_ID: ${{ secrets.BOOKS_DATA_SOURCE_ID || vars.BOOKS_DATA_SOURCE_ID }}
           MIGRATION_MODE: ${{ inputs.mode }}
-        run: python scripts/migrate_books_1to1.py --mode "$MIGRATION_MODE"
+        run: |
+          if [ -z "$NOTION_TOKEN" ]; then
+            echo "Configure the NOTION_TOKEN repository secret."
+            exit 1
+          fi
+          if [ -z "$BOOKS_DATA_SOURCE_ID" ]; then
+            echo "Configure BOOKS_DATA_SOURCE_ID as a repository secret or variable."
+            exit 1
+          fi
+          python scripts/migrate_books_1to1.py --mode "$MIGRATION_MODE"
