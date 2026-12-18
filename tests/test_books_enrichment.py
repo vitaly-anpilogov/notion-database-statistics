@@ -1,0 +1,204 @@
+"""Mocked tests for Books workbook parsing, updates, pagination and reconciliation."""
+
+import json
+import os
+import sys
+import tempfile
+import types
+import unittest
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
+
+try:
+    import requests  # noqa: F401
+except ModuleNotFoundError:
+    requests = types.ModuleType("requests")
+    requests.RequestException = Exception
+    requests.post = lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected network request"))
+    requests.request = requests.post
+    sys.modules["requests"] = requests
+
+from notion_stats import books_enrichment as books  # noqa: E402
+from notion_stats.client import NotionClient  # noqa: E402
+import update_books  # noqa: E402
+
+
+HEADERS = ["Page ID", "Published (Review)", "Total Pages (Review)", "Genre (Review)", "Meta-genre (Review)"]
+DICTIONARY = [("Жанр", "Novel"), ("Жанр", "Memoir"), ("Метажанр", "Fiction"), ("Метажанр", "Nonfiction")]
+
+
+def make_workbook(path, count=2, duplicate=False, blank=None):
+    values = [HEADERS]
+    for i in range(count):
+        page_id = "page-0" if duplicate and i else f"page-{i}"
+        row = [page_id, str(2000 + i), str(100 + i), "Novel; Memoir", "Fiction"]
+        if blank == i:
+            row[1] = ""
+        values.append(row)
+    dictionary = [["Тип", "Значение", "Пояснение"], *[[kind, value, ""] for kind, value in DICTIONARY]]
+    ns = books.MAIN_NS
+    relns = books.PKG_REL_NS
+    def sheet_xml(rows):
+        xml_rows = []
+        for ri, row in enumerate(rows, 1):
+            cells = []
+            for ci, value in enumerate(row, 1):
+                col = ""
+                n = ci
+                while n:
+                    n, rem = divmod(n - 1, 26)
+                    col = chr(65 + rem) + col
+                address = f"{col}{ri}"
+                if value == "":
+                    cells.append(f'<c r="{address}"/>')
+                else:
+                    text = str(value).replace("&", "&amp;").replace("<", "&lt;")
+                    cells.append(f'<c r="{address}" t="inlineStr"><is><t>{text}</t></is></c>')
+            xml_rows.append(f'<row r="{ri}">{"".join(cells)}</row>')
+        return f'<worksheet xmlns="{ns}"><sheetData>{"".join(xml_rows)}</sheetData></worksheet>'
+    workbook = f'<workbook xmlns="{ns}" xmlns:r="{books.REL_NS}"><sheets><sheet name="К обновлению" sheetId="1" r:id="rId1"/><sheet name="Словари" sheetId="2" r:id="rId2"/></sheets></workbook>'
+    rels = f'<Relationships xmlns="{relns}"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>'
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("xl/workbook.xml", workbook)
+        zf.writestr("xl/_rels/workbook.xml.rels", rels)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet_xml(values))
+        zf.writestr("xl/worksheets/sheet2.xml", sheet_xml(dictionary))
+
+
+class BooksEnrichmentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "source.xlsx"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_xlsx_parsing_and_genre_splitting(self):
+        make_workbook(self.path)
+        rows, dictionaries = books.load_review_workbook(self.path)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["Genre (Review)"], ["Novel", "Memoir"])
+        self.assertEqual(rows[1]["Year (Review)"], 2001)
+        self.assertEqual(dictionaries["Жанр"], {"Novel", "Memoir"})
+
+    def test_duplicate_page_ids_rejected(self):
+        make_workbook(self.path, duplicate=True)
+        with self.assertRaisesRegex(ValueError, "Duplicate Page IDs"):
+            books.load_review_workbook(self.path)
+
+    def test_missing_source_value_rejected(self):
+        make_workbook(self.path, blank=0)
+        with self.assertRaisesRegex(ValueError, "no value"):
+            books.load_review_workbook(self.path)
+
+    def test_schema_creation_and_additive_options(self):
+        make_workbook(self.path)
+        rows, _ = books.load_review_workbook(self.path)
+        additions = books.schema_additions({}, rows)
+        self.assertEqual(set(additions), set(books.REVIEW_FIELDS))
+        current = {"Genre (Review)": {"type": "multi_select", "multi_select": {"options": [{"name": "Existing", "color": "blue"}]}}}
+        addition = books.schema_additions(current, rows)
+        options = addition["Genre (Review)"]["multi_select"]["options"]
+        self.assertEqual({x["name"] for x in options}, {"Existing", "Novel", "Memoir"})
+
+    def test_page_id_matching_and_exact_discrepancy(self):
+        make_workbook(self.path)
+        rows, _ = books.load_review_workbook(self.path)
+        props = {}
+        for name, value in rows[0].items():
+            if name == "page_id":
+                continue
+            kind = books.REVIEW_FIELDS[name][0]
+            if kind == "multi_select":
+                props[name] = {"type": kind, kind: [{"name": x} for x in value]}
+            elif kind == "select":
+                props[name] = {"type": kind, kind: {"name": value}}
+            else:
+                props[name] = {"type": kind, kind: value}
+        result = books.reconcile(rows, [{"id": "page-0", "properties": props}, {"id": "other", "properties": {}}])
+        self.assertEqual(result["missing_page_ids"], ["page-1"])
+        self.assertEqual(result["unexpected_page_ids"], ["other"])
+        self.assertEqual(result["discrepancies"], [])
+
+    def test_update_payload_uses_individual_multi_select_options(self):
+        row = {"Year (Review)": 1999, "Pages (Review)": 250, "Genre (Review)": ["Novel", "Memoir"], "Meta-genre (Review)": "Fiction"}
+        payload = books.page_update_payload(row)
+        self.assertEqual(payload["Genre (Review)"], {"multi_select": [{"name": "Novel"}, {"name": "Memoir"}]})
+
+    def test_existing_client_methods_use_expected_notion_routes(self):
+        client = NotionClient("test-token")
+        response = SimpleNamespace(json=lambda: {"ok": True}, status_code=200, headers={})
+        response.raise_for_status = lambda: None
+        with patch.object(requests, "request", return_value=response) as request:
+            client.get_data_source("source")
+            client.get_database("database")
+            client.update_data_source("source", {"X": {"number": {"format": "number"}}})
+            client.update_page_properties("page", {"X": {"number": 1}})
+            client.get_page("page")
+        self.assertEqual([call.args[1] for call in request.call_args_list], [
+            f"{client.base_url}/data_sources/source", f"{client.base_url}/databases/database",
+            f"{client.base_url}/data_sources/source", f"{client.base_url}/pages/page",
+            f"{client.base_url}/pages/page",
+        ])
+
+    def test_pagination_follows_all_cursors(self):
+        client = NotionClient("test-token")
+        class Response:
+            status_code = 200
+            headers = {}
+            ok = True
+            def __init__(self, data): self.data = data
+            def raise_for_status(self): return None
+            def json(self): return self.data
+        responses = [Response({"results": [{"id": "a"}], "has_more": True, "next_cursor": "cursor"}), Response({"results": [{"id": "b"}], "has_more": False})]
+        with patch.object(requests, "post", side_effect=responses) as post, patch("notion_stats.client.time.sleep"):
+            records = client.get_all_records("source")
+        self.assertEqual([item["id"] for item in records], ["a", "b"])
+        self.assertEqual(client.last_page_count, 2)
+        self.assertEqual(post.call_count, 2)
+
+    def test_readback_reconciliation_detects_value_difference(self):
+        make_workbook(self.path, count=1)
+        rows, _ = books.load_review_workbook(self.path)
+        props = {name: {"type": kind, kind: value if kind in ("number",) else None} for name, (kind, _) in books.REVIEW_FIELDS.items() for value in [rows[0][name]]}
+        props["Year (Review)"]["number"] = 1900
+        props["Pages (Review)"]["number"] = rows[0]["Pages (Review)"]
+        props["Genre (Review)"]["multi_select"] = [{"name": x} for x in rows[0]["Genre (Review)"]]
+        props["Meta-genre (Review)"]["select"] = {"name": rows[0]["Meta-genre (Review)"]}
+        result = books.reconcile(rows, [{"id": "page-0", "properties": props}])
+        self.assertEqual(result["discrepancies"][0]["property"], "Year (Review)")
+
+    def test_full_export_preserves_schema_empty_properties_and_raw_payload(self):
+        page = {"id": "page-0", "properties": {"Name": {"type": "title", "title": [{"plain_text": "Book"}]}}}
+        paths = books.export_records([page], self.temp.name, "report", {"Name": {}, "Empty Field": {"type": "rich_text"}})
+        self.assertEqual(len(paths), 4)
+        with zipfile.ZipFile(paths[0]) as exported:
+            xml = exported.read("xl/worksheets/sheet1.xml").decode()
+        self.assertIn("Empty Field", xml)
+        data = json.loads(paths[2].read_text())
+        self.assertEqual(data["records"][0]["notion_payload"], page)
+
+    def test_dry_run_never_calls_write_methods(self):
+        make_workbook(self.path, count=530)
+        pages = [{"id": f"page-{i}", "properties": {}} for i in range(530)]
+        fake = SimpleNamespace(
+            get_data_source=lambda _id: {"id": "source", "parent": {"database_id": "db"}, "properties": {}},
+            get_database=lambda _id: {"title": [{"plain_text": "Books"}]},
+            get_all_records=lambda _id: pages,
+            last_page_count=6,
+            update_data_source=lambda *a: self.fail("schema write in dry run"),
+            update_page_properties=lambda *a: self.fail("page write in dry run"),
+        )
+        args = SimpleNamespace(workbook=self.path, output_dir=Path(self.temp.name), apply=False, permissions_confirmed=False)
+        with patch.dict(os.environ, {"NOTION_TOKEN": "secret", "BOOKS_DATA_SOURCE_ID": "source"}), patch.object(update_books, "NotionClient", return_value=fake):
+            self.assertEqual(update_books.run(args), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

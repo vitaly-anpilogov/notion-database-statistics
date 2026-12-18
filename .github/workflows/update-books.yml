@@ -1,0 +1,86 @@
+name: Update Books Database
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Dry run inspects and validates without writing; apply updates Books and exports it
+        type: choice
+        options:
+          - dry-run
+          - apply
+        default: dry-run
+        required: true
+      workbook_path:
+        description: Repository-relative path to Books_update_review_v3.21.xlsx
+        type: string
+        default: inputs/Books_update_review_v3.21.xlsx
+        required: true
+      confirm_apply:
+        description: Confirm the apply run is authorized to update Books
+        type: boolean
+        default: false
+        required: true
+      permissions_verified:
+        description: Confirm the Notion connection has page-update and data-source schema-update grants
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  update-books:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate workflow inputs
+        env:
+          MODE: ${{ inputs.mode }}
+          CONFIRM_APPLY: ${{ inputs.confirm_apply }}
+          PERMISSIONS_VERIFIED: ${{ inputs.permissions_verified }}
+          WORKBOOK_PATH: ${{ inputs.workbook_path }}
+        run: |
+          test -f "$WORKBOOK_PATH" || { echo "Workbook path does not exist in the repository."; exit 1; }
+          if [ "$MODE" = "apply" ] && { [ "$CONFIRM_APPLY" != "true" ] || [ "$PERMISSIONS_VERIFIED" != "true" ]; }; then
+            echo "Apply requires both explicit confirmation inputs."
+            exit 1
+          fi
+
+      - name: Inspect and optionally update Books
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          BOOKS_DATA_SOURCE_ID: ${{ vars.BOOKS_DATA_SOURCE_ID }}
+          MODE: ${{ inputs.mode }}
+          WORKBOOK_PATH: ${{ inputs.workbook_path }}
+          PERMISSIONS_VERIFIED: ${{ inputs.permissions_verified }}
+        run: |
+          if [ "$MODE" = "apply" ]; then
+            python update_books.py --workbook "$WORKBOOK_PATH" --apply --permissions-confirmed
+          else
+            python update_books.py --workbook "$WORKBOOK_PATH"
+          fi
+
+      - name: Upload Books export and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: books-update-and-full-export
+          path: |
+            Books_Notion_Full_Export.xlsx
+            Books_Notion_Full_Export.csv
+            Books_Notion_Full_Export.json
+            Books_Notion_Update_Report.md
+          if-no-files-found: warn
+          retention-days: 7

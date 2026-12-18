@@ -19,6 +19,54 @@ class NotionClient:
             "Content-Type": "application/json",
         }
 
+    def _request(self, method, path, *, json_body=None):
+        """Make a Notion request with bounded retries and quiet failures."""
+        url = f"{self.base_url}{path}"
+        for attempt in range(5):
+            try:
+                response = requests.request(
+                    method, url, headers=self.headers, json=json_body, timeout=30
+                )
+            except requests.RequestException:
+                if attempt == 4:
+                    raise RuntimeError("Notion request failed after retries.") from None
+                time.sleep(2 ** attempt)
+                continue
+            if response.status_code == 429 or response.status_code >= 500:
+                if attempt == 4:
+                    response.raise_for_status()
+                wait = int(response.headers.get("Retry-After", "2")) if response.status_code == 429 else 2 ** attempt
+                time.sleep(wait)
+                continue
+            response.raise_for_status()
+            return response.json()
+        raise RuntimeError("Notion request failed after retries.")
+
+    def get_data_source(self, data_source_id):
+        if not data_source_id:
+            raise ValueError("Missing Notion data source ID.")
+        return self._request("GET", f"/data_sources/{data_source_id}")
+
+    def get_database(self, database_id):
+        if not database_id:
+            raise ValueError("Missing Notion database ID.")
+        return self._request("GET", f"/databases/{database_id}")
+
+    def update_data_source(self, data_source_id, properties):
+        if not data_source_id:
+            raise ValueError("Missing Notion data source ID.")
+        return self._request("PATCH", f"/data_sources/{data_source_id}", json_body={"properties": properties})
+
+    def update_page_properties(self, page_id, properties):
+        if not page_id:
+            raise ValueError("Missing Notion page ID.")
+        return self._request("PATCH", f"/pages/{page_id}", json_body={"properties": properties})
+
+    def get_page(self, page_id):
+        if not page_id:
+            raise ValueError("Missing Notion page ID.")
+        return self._request("GET", f"/pages/{page_id}")
+
     def get_all_records(self, data_source_id):
         """Retrieve all records from a Notion data source."""
 
@@ -82,7 +130,7 @@ class NotionClient:
             payload["start_cursor"] = next_cursor
             time.sleep(0.35)
 
-        print(f"Retrieved {len(records)} records from {data_source_id}")
+        print(f"Retrieved {len(records)} Notion records across {self.last_page_count} query pages.")
         return records
 
 
