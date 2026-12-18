@@ -1,0 +1,37 @@
+name: Books Finalization Live Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  read-only-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install project dependencies
+        run: pip install -r requirements.txt
+
+      - name: Retrieve live Books schema and records; build dry-run report
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          BOOKS_DATA_SOURCE_ID: ${{ vars.BOOKS_DATA_SOURCE_ID }}
+        run: python scripts/temp_books_finalization/audit_books_finalization.py --output-dir audit_artifacts
+
+      - name: Upload read-only audit artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: books-finalization-audit-${{ github.run_id }}
+          path: audit_artifacts/
+          if-no-files-found: warn
+          retention-days: 7
