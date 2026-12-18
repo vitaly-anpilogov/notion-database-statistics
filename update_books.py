@@ -12,6 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from notion_stats.books_enrichment import (  # noqa: E402
     REVIEW_FIELDS,
     export_records,
+    format_id_reconciliation_report,
+    id_reconciliation,
+    load_id_reconciliation_workbook,
     load_review_workbook,
     page_update_payload,
     reconcile,
@@ -106,6 +109,36 @@ def _report(*, mode, source_count, before_count, updated, skipped, failed, recon
     return "\n".join(lines)
 
 
+def run_id_reconciliation(client, data_source_id, workbook_path, report_path):
+    """Strictly read-only comparison; this mode intentionally reports identity mismatch."""
+    workbook_rows = load_id_reconciliation_workbook(workbook_path)
+    data_source = client.get_data_source(data_source_id)
+    if data_source.get("id") != data_source_id:
+        raise RuntimeError("Configured ID did not resolve to the requested Notion data source.")
+    parent = data_source.get("parent") or {}
+    parent_type = parent.get("type", "<missing>")
+    parent_id = parent.get("database_id") if parent_type == "database_id" else parent.get(parent_type)
+    database_title, _identity_passed = _database_parent_identity(client, data_source, data_source_id)
+    records = client.get_all_records(data_source_id)
+    result = id_reconciliation(workbook_rows, records)
+    report = format_id_reconciliation_report(
+        result,
+        data_source_id=_short_id(data_source_id),
+        data_source_type=data_source.get("object", "<missing>"),
+        parent_type=parent_type,
+        parent_id=_short_id(parent_id),
+        database_title=database_title,
+        query_pages=client.last_page_count,
+    )
+    report_path = Path(report_path)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(report, encoding="utf-8")
+    print(f"Read-only Page ID reconciliation: {result['matched_page_ids']} shared; {len(result['missing_page_ids'])} Excel IDs missing; {len(result['extra_page_ids'])} Notion-only IDs.")
+    print(f"Title/author discrepancies: {len(result['title_author_discrepancies'])}.")
+    print(f"Reconciliation report saved: {report_path}")
+    return result
+
+
 def run(args):
     token = os.environ.get("NOTION_TOKEN")
     data_source_id = os.environ.get("BOOKS_DATA_SOURCE_ID")
@@ -120,6 +153,15 @@ def run(args):
     print("Validated 530 workbook rows, unique Page IDs, all four values, and workbook dictionaries.")
 
     client = NotionClient(token)
+    if getattr(args, "reconcile_only", False):
+        run_id_reconciliation(
+            client,
+            data_source_id,
+            args.workbook,
+            getattr(args, "reconciliation_report", ROOT / "Books_Notion_ID_Reconciliation.md"),
+        )
+        return 0
+
     data_source = client.get_data_source(data_source_id)
     if data_source.get("id") != data_source_id:
         raise RuntimeError("Configured ID did not resolve to the requested Notion data source.")
@@ -197,7 +239,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workbook", type=Path, default=DEFAULT_WORKBOOK)
     parser.add_argument("--output-dir", type=Path, default=ROOT)
-    parser.add_argument("--apply", action="store_true", help="Apply changes; dry-run is the default.")
+    run_mode = parser.add_mutually_exclusive_group()
+    run_mode.add_argument("--apply", action="store_true", help="Apply changes; dry-run is the default.")
+    run_mode.add_argument("--reconcile-only", action="store_true", help="Read all source pages and compare IDs, titles, and authors without writes or the normal title gate.")
+    parser.add_argument("--reconciliation-report", type=Path, default=ROOT / "Books_Notion_ID_Reconciliation.md")
     parser.add_argument("--permissions-confirmed", action="store_true", help="Confirm the Notion connection has update content and schema-update access.")
     args = parser.parse_args()
     try:

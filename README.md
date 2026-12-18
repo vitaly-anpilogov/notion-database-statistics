@@ -23,6 +23,17 @@ The default is a dry run. It checks the data source parent is named `Books`,
 validates the 530 workbook records and dictionaries, retrieves the complete
 Notion data source, and reports the matching plan without writing.
 
+For a strictly read-only Page ID, title, and author comparison that can inspect
+the configured source even when its parent title differs, run:
+
+```sh
+python3 update_books.py --workbook /path/to/Books_update_review_v3.21.xlsx --reconcile-only
+```
+
+This mode does not bypass or alter the normal `Books` identity gate; it is a
+separate diagnostic path that only retrieves the source/database metadata and
+paginated records, then saves `Books_Notion_ID_Reconciliation.md`.
+
 To apply, first verify in the Notion integration settings that the connection
 is shared with the Books database and has read content, update content, and
 schema/database update access. These write grants cannot be proven from a
@@ -44,7 +55,8 @@ discrepancies or required options/types are absent.
 
 Place the reviewed workbook at the repository-relative path
 `inputs/Books_update_review_v3.21.xlsx` (or another committed path), then
-dispatch **Update Books Database**. The workflow uses the existing
+dispatch **Update Books Database**. Choose `reconcile` for the read-only ID,
+title, and author comparison. The workflow uses the existing
 `NOTION_TOKEN` repository secret and `BOOKS_DATA_SOURCE_ID` repository
 variable. Choose `dry-run` first. For an apply run, select `apply` and confirm
 both the update authorization and the Notion permissions checkbox inputs.

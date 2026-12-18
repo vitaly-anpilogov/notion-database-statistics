@@ -31,7 +31,7 @@ from notion_stats.client import NotionClient  # noqa: E402
 import update_books  # noqa: E402
 
 
-HEADERS = ["Page ID", "Published (Review)", "Total Pages (Review)", "Genre (Review)", "Meta-genre (Review)"]
+HEADERS = ["Page ID", "Название", "Автор", "Published (Review)", "Total Pages (Review)", "Genre (Review)", "Meta-genre (Review)"]
 DICTIONARY = [("Жанр", "Novel"), ("Жанр", "Memoir"), ("Метажанр", "Fiction"), ("Метажанр", "Nonfiction")]
 
 
@@ -39,9 +39,9 @@ def make_workbook(path, count=2, duplicate=False, blank=None):
     values = [HEADERS]
     for i in range(count):
         page_id = "page-0" if duplicate and i else f"page-{i}"
-        row = [page_id, str(2000 + i), str(100 + i), "Novel; Memoir", "Fiction"]
+        row = [page_id, f"Book {i}", f"Author {i}", str(2000 + i), str(100 + i), "Novel; Memoir", "Fiction"]
         if blank == i:
-            row[1] = ""
+            row[3] = ""
         values.append(row)
     dictionary = [["Тип", "Значение", "Пояснение"], *[[kind, value, ""] for kind, value in DICTIONARY]]
     ns = books.MAIN_NS
@@ -114,7 +114,7 @@ class BooksEnrichmentTests(unittest.TestCase):
         rows, _ = books.load_review_workbook(self.path)
         props = {}
         for name, value in rows[0].items():
-            if name == "page_id":
+            if name not in books.REVIEW_FIELDS:
                 continue
             kind = books.REVIEW_FIELDS[name][0]
             if kind == "multi_select":
@@ -127,6 +127,27 @@ class BooksEnrichmentTests(unittest.TestCase):
         self.assertEqual(result["missing_page_ids"], ["page-1"])
         self.assertEqual(result["unexpected_page_ids"], ["other"])
         self.assertEqual(result["discrepancies"], [])
+
+    def test_id_reconciliation_reports_sets_duplicates_and_title_author_differences(self):
+        source = [
+            {"page_id": "a", "source_title": "Book A", "source_author": "Author A"},
+            {"page_id": "b", "source_title": "Book B", "source_author": "Author B"},
+            {"page_id": "b", "source_title": "Book B", "source_author": "Author B"},
+        ]
+        notion = [
+            {"id": "a", "properties": {"Title": {"type": "title", "title": [{"plain_text": "Book X"}]}, "Author": {"type": "rich_text", "rich_text": [{"plain_text": "Author X"}]}}},
+            {"id": "a", "properties": {"Title": {"type": "title", "title": [{"plain_text": "Book X"}]}, "Author": {"type": "rich_text", "rich_text": [{"plain_text": "Author X"}]}}},
+            {"id": "c", "properties": {}},
+        ]
+        result = books.id_reconciliation(source, notion)
+        self.assertEqual(result["excel_total"], 3)
+        self.assertEqual(result["notion_total"], 3)
+        self.assertEqual(result["matched_page_ids"], 1)
+        self.assertEqual(result["missing_page_ids"], ["b"])
+        self.assertEqual(result["extra_page_ids"], ["c"])
+        self.assertEqual(result["excel_duplicate_ids"], ["b"])
+        self.assertEqual(result["notion_duplicate_ids"], ["a"])
+        self.assertEqual([x["field"] for x in result["title_author_discrepancies"]], ["Title", "Author"])
 
     def test_update_payload_uses_individual_multi_select_options(self):
         row = {"Year (Review)": 1999, "Pages (Review)": 250, "Genre (Review)": ["Novel", "Memoir"], "Meta-genre (Review)": "Fiction"}
@@ -208,6 +229,33 @@ class BooksEnrichmentTests(unittest.TestCase):
         self.assertIn("Parent object ID: database…7890", diagnostic)
         self.assertIn("Parent database title: bOoKs", diagnostic)
         self.assertIn("Books identity check: passed", diagnostic)
+
+    def test_reconcile_only_reads_records_when_database_title_differs(self):
+        make_workbook(self.path, count=530)
+        pages = [{
+            "id": f"page-{i}",
+            "properties": {
+                "Title": {"type": "title", "title": [{"plain_text": f"Book {i}"}]},
+                "Author": {"type": "rich_text", "rich_text": [{"plain_text": f"Author {i}"}]},
+            },
+        } for i in range(530)]
+        fake = SimpleNamespace(
+            get_data_source=lambda _id: {"object": "data_source", "id": "source", "parent": {"type": "database_id", "database_id": "db"}},
+            get_database=lambda _id: {"object": "database", "title": [{"plain_text": "Reading Book Tracker"}]},
+            get_all_records=lambda _id: pages,
+            last_page_count=6,
+            update_data_source=lambda *a: self.fail("schema write in reconciliation"),
+            update_page_properties=lambda *a: self.fail("page write in reconciliation"),
+        )
+        output_path = Path(self.temp.name) / "Books_Notion_ID_Reconciliation.md"
+        args = SimpleNamespace(workbook=self.path, output_dir=Path(self.temp.name), apply=False, reconcile_only=True, permissions_confirmed=False, reconciliation_report=output_path)
+        with patch.dict(os.environ, {"NOTION_TOKEN": "secret", "BOOKS_DATA_SOURCE_ID": "source"}), patch.object(update_books, "NotionClient", return_value=fake):
+            self.assertEqual(update_books.run(args), 0)
+        report = output_path.read_text(encoding="utf-8")
+        self.assertIn("Parent database title: **Reading Book Tracker**", report)
+        self.assertIn("Page IDs present in both: **530**", report)
+        self.assertIn("Excel Page IDs missing from Notion: **0**", report)
+        self.assertIn("Notion Page IDs absent from Excel: **0**", report)
 
     def test_non_books_parent_title_fails_identity_check(self):
         calls = []

@@ -94,7 +94,7 @@ def _split_genres(value):
     return genres
 
 
-def load_review_workbook(path):
+def load_review_workbook(path, *, allow_duplicate_page_ids=False):
     sheets = _xlsx_sheets(path)
     if REVIEW_SHEET not in sheets:
         raise ValueError(f"Workbook is missing worksheet {REVIEW_SHEET!r}.")
@@ -115,6 +115,8 @@ def load_review_workbook(path):
             raise ValueError(f"Row {row_number} has no Page ID.")
         ids.append(page_id)
         normalized = {"page_id": page_id}
+        normalized["source_title"] = str(row.get("Название", "") or "").strip()
+        normalized["source_author"] = str(row.get("Автор", "") or "").strip()
         for name, (_, source) in REVIEW_FIELDS.items():
             raw = row.get(source)
             if raw is None or str(raw).strip() == "":
@@ -139,9 +141,28 @@ def load_review_workbook(path):
                 normalized[name] = value
         records.append(normalized)
     duplicates = sorted(page_id for page_id, count in Counter(ids).items() if count > 1)
-    if duplicates:
+    if duplicates and not allow_duplicate_page_ids:
         raise ValueError(f"Duplicate Page IDs in workbook ({len(duplicates)}).")
     return records, dictionaries
+
+
+def load_id_reconciliation_workbook(path):
+    """Read only the stable identifier/title/author columns for diagnostics."""
+    sheets = _xlsx_sheets(path)
+    if REVIEW_SHEET not in sheets:
+        raise ValueError(f"Workbook is missing worksheet {REVIEW_SHEET!r}.")
+    rows = _rows_by_header(sheets[REVIEW_SHEET])
+    if not rows:
+        raise ValueError("Review worksheet contains no records.")
+    required = {"Page ID", "Название", "Автор"}
+    missing_columns = required - set(rows[0])
+    if missing_columns:
+        raise ValueError("Review worksheet is missing reconciliation columns: " + ", ".join(sorted(missing_columns)))
+    return [{
+        "page_id": str(row.get("Page ID", "") or "").strip(),
+        "source_title": str(row.get("Название", "") or "").strip(),
+        "source_author": str(row.get("Автор", "") or "").strip(),
+    } for row in rows]
 
 
 def schema_additions(schema, review_records):
@@ -208,6 +229,118 @@ def reconcile(review_records, notion_records):
             if actual[name] != expected_value:
                 mismatches.append({"page_id": page_id, "property": name, "expected": expected_value, "actual": actual[name]})
     return {"missing_page_ids": missing, "unexpected_page_ids": unexpected, "discrepancies": mismatches}
+
+
+def id_reconciliation(review_records, notion_records):
+    """Compare exact Page ID sets and titles/authors for every shared ID."""
+    source_groups = {}
+    notion_groups = {}
+    excel_rows_missing_id = 0
+    for row in review_records:
+        if not row.get("page_id"):
+            excel_rows_missing_id += 1
+            continue
+        source_groups.setdefault(row["page_id"], []).append(row)
+    for page in notion_records:
+        page_id = page.get("id")
+        if page_id:
+            notion_groups.setdefault(page_id, []).append(page)
+
+    source_ids, notion_ids = set(source_groups), set(notion_groups)
+    shared = source_ids & notion_ids
+    title_author_discrepancies = []
+    for page_id in sorted(shared):
+        source_rows = source_groups[page_id]
+        notion_pages = notion_groups[page_id]
+        excel_values = {
+            "Title": sorted(row.get("source_title", "") for row in source_rows),
+            "Author": sorted(row.get("source_author", "") for row in source_rows),
+        }
+        notion_values = {
+            "Title": sorted(_notion_page_title(page) for page in notion_pages),
+            "Author": sorted(_notion_page_author(page) for page in notion_pages),
+        }
+        for field in ("Title", "Author"):
+            if excel_values[field] != notion_values[field]:
+                title_author_discrepancies.append({
+                    "page_id": page_id,
+                    "field": field,
+                    "excel": excel_values[field],
+                    "notion": notion_values[field],
+                })
+
+    return {
+        "excel_total": len(review_records),
+        "notion_total": len(notion_records),
+        "matched_page_ids": len(shared),
+        "missing_page_ids": sorted(source_ids - notion_ids),
+        "extra_page_ids": sorted(notion_ids - source_ids),
+        "excel_duplicate_ids": sorted(page_id for page_id, group in source_groups.items() if len(group) > 1),
+        "notion_duplicate_ids": sorted(page_id for page_id, group in notion_groups.items() if len(group) > 1),
+        "excel_rows_missing_id": excel_rows_missing_id,
+        "notion_pages_missing_id": sum(1 for page in notion_records if not page.get("id")),
+        "title_author_discrepancies": title_author_discrepancies,
+    }
+
+
+def _notion_page_title(page):
+    for prop in page.get("properties", {}).values():
+        if prop.get("type") == "title":
+            return _property_display(prop)
+    return ""
+
+
+def _notion_page_author(page):
+    properties = page.get("properties", {})
+    author_prop = next((value for name, value in properties.items() if name.strip().casefold() in ("author", "автор")), None)
+    return str(_property_display(author_prop) if author_prop else "")
+
+
+def format_id_reconciliation_report(result, *, data_source_id, data_source_type, parent_type, parent_id, database_title, query_pages):
+    """Format the read-only reconciliation as a complete Markdown report."""
+    def id_list(ids):
+        return [f"- `{page_id}`" for page_id in ids] or ["- None"]
+
+    lines = [
+        "# Books Notion ID Reconciliation", "",
+        "Read-only report. No Notion schema or page values were changed.", "",
+        f"- Configured data source ID (shortened): `{data_source_id}`",
+        f"- Data source object type: `{data_source_type}`",
+        f"- Parent object type: `{parent_type}`",
+        f"- Parent object ID: `{parent_id}`",
+        f"- Parent database title: **{database_title or '<unavailable>'}**",
+        f"- Notion query pages: **{query_pages}** (retrieval completed through `has_more = false`)",
+        f"- Total Excel records: **{result['excel_total']}**",
+        f"- Total live Notion records: **{result['notion_total']}**",
+        f"- Page IDs present in both: **{result['matched_page_ids']}**",
+        f"- Excel Page IDs missing from Notion: **{len(result['missing_page_ids'])}**",
+        f"- Notion Page IDs absent from Excel: **{len(result['extra_page_ids'])}**",
+        f"- Duplicate Excel Page IDs: **{len(result['excel_duplicate_ids'])}**",
+        f"- Duplicate Notion Page IDs: **{len(result['notion_duplicate_ids'])}**",
+        f"- Excel rows with no Page ID: **{result['excel_rows_missing_id']}**",
+        f"- Notion pages with no Page ID: **{result['notion_pages_missing_id']}**",
+        f"- Title/author discrepancies on shared IDs: **{len(result['title_author_discrepancies'])}**",
+        "", "## Excel Page IDs missing from Notion", "", *id_list(result["missing_page_ids"]),
+        "", "## Notion Page IDs absent from Excel", "", *id_list(result["extra_page_ids"]),
+        "", "## Duplicate Excel Page IDs", "", *id_list(result["excel_duplicate_ids"]),
+        "", "## Duplicate Notion Page IDs", "", *id_list(result["notion_duplicate_ids"]),
+        "", "## Title and author discrepancies", "",
+    ]
+    discrepancies = result["title_author_discrepancies"]
+    if discrepancies:
+        lines += ["| Page ID | Field | Excel value(s) | Notion value(s) |", "|---|---|---|---|"]
+        lines.extend(
+            f"| `{item['page_id']}` | {item['field']} | {_markdown_value(item['excel'])} | {_markdown_value(item['notion'])} |"
+            for item in discrepancies
+        )
+    else:
+        lines.append("- None")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _markdown_value(value):
+    return json.dumps(value, ensure_ascii=False).replace("|", "\\|").replace("\n", " ")
 
 
 def _property_display(prop):

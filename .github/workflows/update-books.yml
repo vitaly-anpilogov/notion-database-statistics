@@ -8,6 +8,7 @@ on:
         type: choice
         options:
           - dry-run
+          - reconcile
           - apply
         default: dry-run
         required: true
@@ -68,6 +69,8 @@ jobs:
         run: |
           if [ "$MODE" = "apply" ]; then
             python update_books.py --workbook "$WORKBOOK_PATH" --apply --permissions-confirmed
+          elif [ "$MODE" = "reconcile" ]; then
+            python update_books.py --workbook "$WORKBOOK_PATH" --reconcile-only
           else
             python update_books.py --workbook "$WORKBOOK_PATH"
           fi
@@ -82,5 +85,6 @@ jobs:
             Books_Notion_Full_Export.csv
             Books_Notion_Full_Export.json
             Books_Notion_Update_Report.md
+            Books_Notion_ID_Reconciliation.md
           if-no-files-found: warn
           retention-days: 7
