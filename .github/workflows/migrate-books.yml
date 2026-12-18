@@ -1,0 +1,38 @@
+name: Migrate Books Review Properties
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Choose a read-only dry run or apply the migration
+        type: choice
+        options:
+          - dry-run
+          - apply
+        default: dry-run
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install migration dependency
+        run: python -m pip install "requests>=2.32.0,<3.0.0"
+
+      - name: Run migration
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          BOOKS_DATA_SOURCE_ID: ${{ secrets.BOOKS_DATA_SOURCE_ID }}
+          MIGRATION_MODE: ${{ inputs.mode }}
+        run: python scripts/migrate_books_1to1.py --mode "$MIGRATION_MODE"
