@@ -37,14 +37,17 @@ import export_books  # noqa: E402
 
 
 class ExportSecurityTests(unittest.TestCase):
-    def test_full_export_is_not_an_actions_workflow_or_a_publishable_path(self):
-        self.assertFalse((ROOT / ".github/workflows/export-books.yml").exists())
+    def test_full_export_workflow_uses_dedicated_read_only_json_exporter(self):
+        workflow = ROOT / ".github/workflows/export-books-json.yml"
+        self.assertTrue(workflow.exists())
         self.assertIn("/work/books-enrichment/", (ROOT / ".gitignore").read_text())
         workflow_text = "\n".join(
             path.read_text(encoding="utf-8")
             for path in (ROOT / ".github/workflows").glob("*.yml")
         )
         self.assertNotIn("python export_books.py", workflow_text)
+        self.assertIn("python scripts/export_books_json.py", workflow_text)
+        self.assertIn("actions/upload-artifact@v4", workflow.read_text(encoding="utf-8"))
         self.assertIn("retention-days: 1", (ROOT / ".github/workflows/update.yml").read_text())
 
     def test_full_export_refuses_to_run_in_github_actions(self):

@@ -1,0 +1,46 @@
+name: Export Full Books Database (JSON)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-books:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install export dependency
+        run: python -m pip install "requests>=2.32.0,<3.0.0"
+
+      - name: Export all Books pages as JSON
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          BOOKS_DATA_SOURCE_ID: ${{ vars.BOOKS_DATA_SOURCE_ID }}
+        run: |
+          if [ -z "$NOTION_TOKEN" ]; then
+            echo "Configure the NOTION_TOKEN repository secret."
+            exit 1
+          fi
+          if [ -z "$BOOKS_DATA_SOURCE_ID" ]; then
+            echo "Configure the BOOKS_DATA_SOURCE_ID repository variable."
+            exit 1
+          fi
+          python scripts/export_books_json.py
+
+      - name: Upload full Books JSON export
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: books-full-json-export-${{ github.run_id }}
+          path: Books_Notion_Full_Export.json
+          if-no-files-found: error
+          retention-days: 1
