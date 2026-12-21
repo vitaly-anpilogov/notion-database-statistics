@@ -31,7 +31,7 @@ from notion_stats.config import DATABASES  # noqa: E402
 
 class DatabaseConfigTests(unittest.TestCase):
     def test_database_names_variables_paths_and_adapters(self):
-        self.assertEqual(list(DATABASES), ["wishlist", "countries", "books"])
+        self.assertEqual(list(DATABASES), ["wishlist", "countries", "books", "life_wheel"])
 
         self.assertEqual(DATABASES["wishlist"].internal_name, "wishlist")
         self.assertEqual(DATABASES["wishlist"].name, "Wishlist")
@@ -60,12 +60,20 @@ class DatabaseConfigTests(unittest.TestCase):
         self.assertEqual(DATABASES["books"].adapter_id, "books")
         self.assertEqual(dict(DATABASES["books"].adapter_options), {})
 
+        self.assertEqual(DATABASES["life_wheel"].internal_name, "life_wheel")
+        self.assertEqual(DATABASES["life_wheel"].name, "Life Wheel")
+        self.assertEqual(DATABASES["life_wheel"].data_source_id_env, "LIFE_WHEEL_DATA_SOURCE_ID")
+        self.assertEqual(DATABASES["life_wheel"].output_json_path, "public/life-wheel/life-wheel-data.json")
+        self.assertEqual(DATABASES["life_wheel"].adapter_id, "life_wheel")
+        self.assertEqual(dict(DATABASES["life_wheel"].adapter_options), {})
+
     def test_main_fails_before_fetch_when_data_source_id_is_missing(self):
         with patch.object(update, "NOTION_TOKEN", "test-token"), \
              patch.dict(os.environ, {
                  "WISHLIST_DATA_SOURCE_ID": "",
                  "COUNTRIES_DATA_SOURCE_ID": "countries-id",
                  "BOOKS_DATA_SOURCE_ID": "books-id",
+                 "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
              }), \
              patch.object(update.NOTION_CLIENT, "get_all_records") as fetch:
             with self.assertRaisesRegex(ValueError, "Missing data source ID for Wishlist"):
@@ -97,6 +105,17 @@ class DatabaseConfigTests(unittest.TestCase):
             events.append(("books",))
             return original_books_builder(records)
 
+        def build_life_wheel(records):
+            from notion_stats.adapters.life_wheel import PERIODS
+            return {
+                "periods": [
+                    {"date": date, "label": label, "status": status,
+                     "score": 100.0, "goal_percent": 100.0, "ideal_percent": 50.0}
+                    for date, label, status in PERIODS
+                ],
+                "updated_at": "2026-12-21T00:00:00+00:00",
+            }
+
         def write(path, data):
             events.append(("write", path))
 
@@ -110,6 +129,7 @@ class DatabaseConfigTests(unittest.TestCase):
              patch.dict(pipeline.ADAPTERS, {
                  "status_summary": build_status,
                  "books": build_books,
+                 "life_wheel": build_life_wheel,
              }), \
              patch.object(update, "write_json", side_effect=write), \
              contextlib.redirect_stdout(io.StringIO()):
@@ -125,6 +145,8 @@ class DatabaseConfigTests(unittest.TestCase):
             ("fetch", "books-id"),
             ("books",),
             ("write", "public/books/books-data.json"),
+            ("fetch", "life-wheel-id"),
+            ("write", "public/life-wheel/life-wheel-data.json"),
         ])
 
 
