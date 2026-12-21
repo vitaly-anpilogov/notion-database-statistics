@@ -62,6 +62,7 @@ def _aggregate_period(date, label, expected_status, rows):
 
     direction_ids = []
     scores = []
+    goal_scores = []
     goals = []
     ideals = []
 
@@ -78,6 +79,8 @@ def _aggregate_period(date, label, expected_status, rows):
         if not 0 <= score <= 10 or not 0 <= goal <= 10 or not 0 <= ideal <= 10:
             raise ValueError("Life Wheel scores, goals, and ideal values must be between 0 and 10.")
         scores.append(score)
+        if goal > 0:
+            goal_scores.append(score)
         goals.append(goal)
         ideals.append(ideal)
 
@@ -91,6 +94,7 @@ def _aggregate_period(date, label, expected_status, rows):
         raise ValueError(f"Life Wheel period {label} contains duplicate or missing directions.")
 
     score_total = sum(scores)
+    goal_score_total = sum(goal_scores)
     goal_total = sum(goal for goal in goals if goal > 0)
     ideal_total = sum(ideals)
     if ideal_total <= 0 or goal_total <= 0:
@@ -101,7 +105,7 @@ def _aggregate_period(date, label, expected_status, rows):
         "label": label,
         "status": expected_status,
         "score": round(score_total, 1),
-        "goal_percent": round(score_total / goal_total * 100, 1),
+        "goal_percent": round(goal_score_total / goal_total * 100, 1),
         "ideal_percent": round(score_total / ideal_total * 100, 1),
     }
 
