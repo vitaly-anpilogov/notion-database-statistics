@@ -45,6 +45,7 @@ class PipelineTests(unittest.TestCase):
             "BOOKS_DATA_SOURCE_ID": "books-id",
             "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
             "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id",
+            "LIFE_WHEEL_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         }
 
     def test_processes_all_databases_with_configured_adapters_and_paths(self):
