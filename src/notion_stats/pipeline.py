@@ -40,9 +40,10 @@ def run_pipeline(notion_client, databases=DATABASES, adapters=ADAPTERS, environ=
         writer(config.output_json_path, result)
         if internal_name == "life_wheel":
             direction_records = notion_client.get_all_records(direction_source_id)
-            if records and direction_records:
-                detailed = build_life_wheel_analysis_data(records, direction_records)
-                encrypted = encrypt_life_wheel_data(detailed, encryption_key)
-                writer("public/life-wheel/radar-data.enc.json", encrypted)
+            if not records or not direction_records:
+                raise ValueError("Life Wheel ratings or directions are empty; refusing to publish an incomplete radar feed.")
+            detailed = build_life_wheel_analysis_data(records, direction_records)
+            encrypted = encrypt_life_wheel_data(detailed, encryption_key)
+            writer("public/life-wheel/radar-data.enc.json", encrypted)
             print(f"Direction records: {len(direction_records)}")
         print(f"Records: {len(records)}")
