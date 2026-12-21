@@ -37,6 +37,7 @@ def run_pipeline(notion_client, databases=DATABASES, adapters=ADAPTERS, environ=
         writer(config.output_json_path, result)
         if internal_name == "life_wheel":
             direction_records = notion_client.get_all_records(direction_source_id)
-            writer("public/life-wheel/analysis-data.json", build_life_wheel_analysis_data(records, direction_records))
+            if records and direction_records:
+                writer("public/life-wheel/analysis-data.json", build_life_wheel_analysis_data(records, direction_records))
             print(f"Direction records: {len(direction_records)}")
         print(f"Records: {len(records)}")
