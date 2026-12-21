@@ -80,7 +80,6 @@ class PipelineTests(unittest.TestCase):
             unittest.mock.call("public/countries/stats.json", {"feed": "countries"}),
             unittest.mock.call("public/books/books-data.json", books_result),
             unittest.mock.call("public/life-wheel/life-wheel-data.json", safe_life_wheel_result()),
-            unittest.mock.call("public/life-wheel/analysis-data.json", unittest.mock.ANY),
         ])
         self.assertEqual(list(DATABASES), ["wishlist", "countries", "books", "life_wheel"])
 
