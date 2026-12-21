@@ -150,6 +150,7 @@ class DatabaseConfigTests(unittest.TestCase):
             ("write", "public/books/books-data.json"),
             ("fetch", "life-wheel-id"),
             ("write", "public/life-wheel/life-wheel-data.json"),
+            ("fetch", "directions-id"),
         ])
 
 
