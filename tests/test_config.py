@@ -126,6 +126,7 @@ class DatabaseConfigTests(unittest.TestCase):
                  "COUNTRIES_DATA_SOURCE_ID": "countries-id",
                  "BOOKS_DATA_SOURCE_ID": "books-id",
                  "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
+                 "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id",
              }), \
              patch.object(update.NOTION_CLIENT, "get_all_records", side_effect=fetch), \
              patch.dict(pipeline.ADAPTERS, {
