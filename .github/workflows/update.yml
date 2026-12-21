@@ -1,5 +1,4 @@
-
-name: Update Notion Wishlist Dashboard
+name: Update Notion Dashboards
 
 on:
   schedule:
@@ -12,7 +11,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: wishlist-dashboard
+  group: notion-dashboards
   cancel-in-progress: true
 
 jobs:
@@ -37,6 +36,7 @@ jobs:
           WISHLIST_DATA_SOURCE_ID: ${{ vars.WISHLIST_DATA_SOURCE_ID }}
           COUNTRIES_DATA_SOURCE_ID: ${{ vars.COUNTRIES_DATA_SOURCE_ID }}
           BOOKS_DATA_SOURCE_ID: ${{ vars.BOOKS_DATA_SOURCE_ID }}
+          LIFE_WHEEL_DATA_SOURCE_ID: ${{ vars.LIFE_WHEEL_DATA_SOURCE_ID }}
         run: python update.py
 
       - name: Configure GitHub Pages
