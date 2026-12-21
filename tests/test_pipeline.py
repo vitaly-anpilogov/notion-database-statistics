@@ -115,7 +115,7 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Adapter failed"):
             run_pipeline(
                 client,
-                adapters={"status_summary": status_adapter, "books": Mock()},
+                adapters={"status_summary": status_adapter, "books": Mock(), "life_wheel": Mock()},
                 environ=self.environ,
                 writer=writer,
             )
@@ -131,7 +131,7 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "disk full"):
             run_pipeline(
                 client,
-                adapters={"status_summary": Mock(return_value={"feed": "wishlist"}), "books": Mock()},
+                adapters={"status_summary": Mock(return_value={"feed": "wishlist"}), "books": Mock(), "life_wheel": Mock()},
                 environ=self.environ,
                 writer=writer,
             )
