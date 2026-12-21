@@ -75,6 +75,7 @@ class DatabaseConfigTests(unittest.TestCase):
                  "BOOKS_DATA_SOURCE_ID": "books-id",
                  "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
                  "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id",
+                 "LIFE_WHEEL_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
              }), \
              patch.object(update.NOTION_CLIENT, "get_all_records") as fetch:
             with self.assertRaisesRegex(ValueError, "Missing data source ID for Wishlist"):
@@ -96,7 +97,7 @@ class DatabaseConfigTests(unittest.TestCase):
 
         def fetch(source_id):
             events.append(("fetch", source_id))
-            return []
+            return [{"id": source_id, "properties": {}}] if source_id in ("life-wheel-id", "directions-id") else []
 
         def build_status(records, property_name, property_type):
             events.append(("status", property_name, property_type))
@@ -129,6 +130,8 @@ class DatabaseConfigTests(unittest.TestCase):
                  "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id",
              }), \
              patch.object(update.NOTION_CLIENT, "get_all_records", side_effect=fetch), \
+             patch.object(pipeline, "build_life_wheel_analysis_data", return_value={"radar": True}), \
+             patch.object(pipeline, "encrypt_life_wheel_data", return_value={"encrypted": True}), \
              patch.dict(pipeline.ADAPTERS, {
                  "status_summary": build_status,
                  "books": build_books,
