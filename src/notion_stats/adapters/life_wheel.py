@@ -156,7 +156,7 @@ def validate_public_life_wheel_data(data, records=None, secret_values=()):
 
     serialized = json.dumps(data, ensure_ascii=False, sort_keys=True)
     require(not re.search(
-        r"https?://|www\\.|notion\\.so/|\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b|\\b[0-9a-f]{32}\\b",
+        r"https?://|www\.|notion\.so/|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\b[0-9a-f]{32}\b",
         serialized,
         re.I,
     ), "contains a URL or page-like identifier")
