@@ -64,13 +64,15 @@ class LifeWheelAdapterTests(unittest.TestCase):
         })
 
     def test_excludes_zero_goals_from_goal_denominator(self):
-        rows = make_period("2024-01-01", 5, 0)
+        rows = make_period("2024-01-01", 5, 5)
+        for row in rows[1:]:
+            row["properties"]["Целевое значение"]["number"] = 0
         rows += make_period("2025-07-16", 5, 5)
         rows += make_period("2026-01-01", 5, 5, "Подтверждена")
         rows += make_period("2026-07-01", 5, 5, "Подтверждена")
         rows += make_period("2027-01-01", 5, 5, "Черновик")
         result = build_life_wheel_data(rows)
-        self.assertEqual(result["periods"][0]["goal_percent"], 0)
+        self.assertEqual(result["periods"][0]["goal_percent"], 100)
 
     def test_rejects_missing_or_duplicate_direction(self):
         rows = []
