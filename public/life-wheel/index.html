@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Колесо жизни — общая динамика</title>
+<style>
+:root{--ink:#252525;--muted:#858585;--line:#e9e9e7;--green:#399b78;--blue:#4d86c6;--gold:#d6a83d;--draft:#9a8ac4}
+*{box-sizing:border-box}
+html,body{width:100%;min-width:0;margin:0;background:#fff;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{padding:12px;font-size:14px}
+main{display:grid;gap:12px;width:100%;min-width:0}
+header{padding:4px 2px 2px}
+h1{font-size:21px;line-height:1.25;margin:0 0 5px;font-weight:650}
+.subtitle,.muted{color:var(--muted)}
+.subtitle{font-size:12px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px;background:#fff;min-width:0}
+h2{font-size:15px;margin:0 0 15px;font-weight:650}
+.chart{display:grid;gap:13px}
+.bar-row{display:grid;grid-template-columns:86px minmax(0,1fr) 64px;gap:9px;align-items:center}
+.period{font-size:12px;color:#666;white-space:nowrap}
+.track{height:13px;background:#f0f0ef;border-radius:99px;overflow:hidden;position:relative}
+.fill{height:100%;border-radius:99px;background:var(--green)}
+.fill.draft{background:var(--draft)}
+.value{text-align:right;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:11px;color:var(--muted)}
+.key{display:inline-flex;align-items:center;gap:6px}
+.swatch{width:9px;height:9px;border-radius:3px;background:var(--green)}
+.swatch.draft{background:var(--draft)}
+.footer{font-size:10px;color:#aaa;text-align:right;padding:0 2px}
+.error{padding:14px;border:1px solid #f0d7d7;border-radius:10px;color:#a44;font-size:12px}
+@media(max-width:420px){body{padding:8px}.card{padding:12px}.bar-row{grid-template-columns:75px minmax(0,1fr) 56px;gap:7px}.period,.value{font-size:11px}}
+</style>
+</head>
+<body>
+<main id="root">
+<header><h1>Общее качество жизни</h1><div class="subtitle">Динамика пяти периодов · сумма оценок по 20 направлениям</div></header>
+<div class="card"><h2>Общая оценка · 0–200</h2><div class="chart" id="score"></div></div>
+<div class="card"><h2>Выполнение целей · %</h2><div class="chart" id="goals"></div></div>
+<div class="card"><h2>От идеала · %</h2><div class="chart" id="ideal"></div></div>
+<div class="legend"><span class="key"><i class="swatch"></i>Подтверждённый период</span><span class="key"><i class="swatch draft"></i>Черновик</span></div>
+<div class="footer" id="updated">Загрузка данных…</div>
+</main>
+<script>
+const FEED="life-wheel-data.json";
+const fmt=(v,d=1)=>Number(v).toLocaleString("ru-RU",{minimumFractionDigits:0,maximumFractionDigits:d});
+function renderChart(target,periods,key,max,suffix){
+ const root=document.getElementById(target);root.replaceChildren();
+ periods.forEach(p=>{
+  const row=document.createElement("div");row.className="bar-row";
+  const label=document.createElement("div");label.className="period";label.textContent=p.label+(p.status==="draft"?" *":"");
+  const track=document.createElement("div");track.className="track";
+  const fill=document.createElement("div");fill.className="fill"+(p.status==="draft"?" draft":"");
+  fill.style.width=Math.max(0,Math.min(100,Number(p[key])/max*100))+"%";track.append(fill);
+  const value=document.createElement("div");value.className="value";value.textContent=fmt(p[key])+(suffix||"");
+  row.append(label,track,value);root.append(row);
+ });
+}
+async function load(){
+ try{
+  const response=await fetch(FEED+"?t="+Date.now(),{cache:"no-store"});
+  if(!response.ok)throw new Error("feed unavailable");
+  const data=await response.json();
+  if(!Array.isArray(data.periods)||data.periods.length!==5)throw new Error("invalid feed");
+  renderChart("score",data.periods,"score",200,"");
+  renderChart("goals",data.periods,"goal_percent",100,"%");
+  renderChart("ideal",data.periods,"ideal_percent",100,"%");
+  const updated=data.updated_at?new Date(data.updated_at):null;
+  document.getElementById("updated").textContent=updated&&!isNaN(updated)?"Обновлено: "+updated.toLocaleString("ru-RU"):"Данные обновлены";
+ }catch(e){document.getElementById("root").innerHTML='<div class="error">Не удалось загрузить статистику. Проверьте, что источник данных подключён и обновление GitHub Actions завершилось успешно.</div>';}
+}
+load();
+</script>
+</body>
+</html>
