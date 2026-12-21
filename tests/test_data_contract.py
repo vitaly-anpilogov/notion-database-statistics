@@ -349,8 +349,11 @@ class DashboardDataContractTests(unittest.TestCase):
                  "BOOKS_DATA_SOURCE_ID": "books-id",
                  "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
                  "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id",
+                 "LIFE_WHEEL_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
              }), \
-             patch.object(update.NOTION_CLIENT, "get_all_records", side_effect=[[], [], [], life_wheel_records(), []]) as fetch, \
+             patch.object(update.NOTION_CLIENT, "get_all_records", side_effect=[[], [], [], life_wheel_records(), [{"id": "direction-0", "properties": {}}]]) as fetch, \
+             patch("notion_stats.pipeline.build_life_wheel_analysis_data", return_value={"radar": True}), \
+             patch("notion_stats.pipeline.encrypt_life_wheel_data", return_value={"encrypted": True}), \
              patch.object(update, "write_json") as write, \
              contextlib.redirect_stdout(io.StringIO()):
             update.main()
@@ -365,6 +368,7 @@ class DashboardDataContractTests(unittest.TestCase):
             "public/countries/stats.json",
             "public/books/books-data.json",
             "public/life-wheel/life-wheel-data.json",
+            "public/life-wheel/radar-data.enc.json",
         ])
         self.assertEqual(REPOSITORY_ROOT / "public/stats.json", Path("public/stats.json").resolve())
         self.assertEqual(REPOSITORY_ROOT / "public/countries/stats.json", Path("public/countries/stats.json").resolve())
