@@ -23,6 +23,8 @@ body {
 
 .dashboard {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 10px;
   width: 100%;
   min-width: 0;
@@ -30,6 +32,7 @@ body {
   margin: 0;
 }
 
+.header, .footer, .error { grid-column: 1 / -1; }
 .header { margin: 0; min-width: 0; }
 h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; }
 .subtitle { color: #999; font-size: 11px; }
@@ -132,7 +135,12 @@ h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; }
 
 @media (max-width: 520px) {
   body { padding: 8px; }
-  .total, .status-list, .chart-card { padding: 12px; }
+  .dashboard { gap: 8px; }
+  .total, .status-list, .chart-card { padding: 10px; }
+  .chart-wrap svg { width: 150px; }
+  .status-row { gap: 5px; }
+  .status-name { gap: 6px; }
+  .status-value { gap: 5px; }
 }
 @media (max-width: 360px) {
   .status-row { flex-wrap: wrap; }
