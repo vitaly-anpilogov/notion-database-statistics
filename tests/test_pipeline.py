@@ -51,7 +51,7 @@ class PipelineTests(unittest.TestCase):
     def test_processes_all_databases_with_configured_adapters_and_paths(self):
         client = Mock()
         books_records = [{"properties": {}}]
-        client.get_all_records.side_effect = [["wishlist"], ["countries"], books_records, ["rating"], ["direction"]]
+        client.get_all_records.side_effect = [["wishlist"], ["countries"], books_records, [{"id": "rating", "properties": {}}], [{"id": "direction", "properties": {}}]]
         status_adapter = Mock(side_effect=[{"feed": "wishlist"}, {"feed": "countries"}])
         books_result = build_books_data(books_records)
         books_adapter = Mock(return_value=books_result)
