@@ -31,12 +31,13 @@ class PipelineTests(unittest.TestCase):
             "WISHLIST_DATA_SOURCE_ID": "wishlist-id",
             "COUNTRIES_DATA_SOURCE_ID": "countries-id",
             "BOOKS_DATA_SOURCE_ID": "books-id",
+            "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
         }
 
     def test_processes_all_databases_with_configured_adapters_and_paths(self):
         client = Mock()
         books_records = [{"properties": {}}]
-        client.get_all_records.side_effect = [["wishlist"], ["countries"], books_records]
+        client.get_all_records.side_effect = [["wishlist"], ["countries"], books_records, []]
         status_adapter = Mock(side_effect=[{"feed": "wishlist"}, {"feed": "countries"}])
         books_result = build_books_data(books_records)
         books_adapter = Mock(return_value=books_result)
@@ -44,7 +45,7 @@ class PipelineTests(unittest.TestCase):
 
         run_pipeline(
             client,
-            adapters={"status_summary": status_adapter, "books": books_adapter},
+            adapters={"status_summary": status_adapter, "books": books_adapter, "life_wheel": Mock(return_value={"periods": [], "updated_at": "test"})},
             environ=self.environ,
             writer=writer,
         )
@@ -53,6 +54,7 @@ class PipelineTests(unittest.TestCase):
             unittest.mock.call("wishlist-id"),
             unittest.mock.call("countries-id"),
             unittest.mock.call("books-id"),
+            unittest.mock.call("life-wheel-id"),
         ])
         self.assertEqual(status_adapter.call_args_list, [
             unittest.mock.call(["wishlist"], property_name="Status", property_type="status"),
@@ -63,8 +65,9 @@ class PipelineTests(unittest.TestCase):
             unittest.mock.call("public/stats.json", {"feed": "wishlist"}),
             unittest.mock.call("public/countries/stats.json", {"feed": "countries"}),
             unittest.mock.call("public/books/books-data.json", books_result),
+            unittest.mock.call("public/life-wheel/life-wheel-data.json", {"periods": [], "updated_at": "test"}),
         ])
-        self.assertEqual(list(DATABASES), ["wishlist", "countries", "books"])
+        self.assertEqual(list(DATABASES), ["wishlist", "countries", "books", "life_wheel"])
 
     def test_missing_data_source_id_fails_before_any_fetch_or_write(self):
         client = Mock()
@@ -92,7 +95,7 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Notion unavailable"):
             run_pipeline(
                 client,
-                adapters={"status_summary": status_adapter, "books": Mock()},
+                adapters={"status_summary": status_adapter, "books": Mock(), "life_wheel": Mock()},
                 environ=self.environ,
                 writer=writer,
             )
