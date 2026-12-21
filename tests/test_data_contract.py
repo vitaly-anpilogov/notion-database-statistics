@@ -348,8 +348,9 @@ class DashboardDataContractTests(unittest.TestCase):
                  "COUNTRIES_DATA_SOURCE_ID": "countries-id",
                  "BOOKS_DATA_SOURCE_ID": "books-id",
                  "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
+                 "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id",
              }), \
-             patch.object(update.NOTION_CLIENT, "get_all_records", side_effect=[[], [], [], life_wheel_records()]) as fetch, \
+             patch.object(update.NOTION_CLIENT, "get_all_records", side_effect=[[], [], [], life_wheel_records(), []]) as fetch, \
              patch.object(update, "write_json") as write, \
              contextlib.redirect_stdout(io.StringIO()):
             update.main()
@@ -358,16 +359,19 @@ class DashboardDataContractTests(unittest.TestCase):
         self.assertEqual(fetch.call_args_list[1].args, ("countries-id",))
         self.assertEqual(fetch.call_args_list[2].args, ("books-id",))
         self.assertEqual(fetch.call_args_list[3].args, ("life-wheel-id",))
+        self.assertEqual(fetch.call_args_list[4].args, ("directions-id",))
         self.assertEqual([call.args[0] for call in write.call_args_list], [
             "public/stats.json",
             "public/countries/stats.json",
             "public/books/books-data.json",
             "public/life-wheel/life-wheel-data.json",
+            "public/life-wheel/analysis-data.json",
         ])
         self.assertEqual(REPOSITORY_ROOT / "public/stats.json", Path("public/stats.json").resolve())
         self.assertEqual(REPOSITORY_ROOT / "public/countries/stats.json", Path("public/countries/stats.json").resolve())
         self.assertEqual(REPOSITORY_ROOT / "public/books/books-data.json", Path("public/books/books-data.json").resolve())
         self.assertEqual(REPOSITORY_ROOT / "public/life-wheel/life-wheel-data.json", Path("public/life-wheel/life-wheel-data.json").resolve())
+        self.assertEqual(REPOSITORY_ROOT / "public/life-wheel/analysis-data.json", Path("public/life-wheel/analysis-data.json").resolve())
 
 
 if __name__ == "__main__":
