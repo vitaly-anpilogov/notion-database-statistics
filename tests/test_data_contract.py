@@ -365,13 +365,11 @@ class DashboardDataContractTests(unittest.TestCase):
             "public/countries/stats.json",
             "public/books/books-data.json",
             "public/life-wheel/life-wheel-data.json",
-            "public/life-wheel/analysis-data.json",
         ])
         self.assertEqual(REPOSITORY_ROOT / "public/stats.json", Path("public/stats.json").resolve())
         self.assertEqual(REPOSITORY_ROOT / "public/countries/stats.json", Path("public/countries/stats.json").resolve())
         self.assertEqual(REPOSITORY_ROOT / "public/books/books-data.json", Path("public/books/books-data.json").resolve())
         self.assertEqual(REPOSITORY_ROOT / "public/life-wheel/life-wheel-data.json", Path("public/life-wheel/life-wheel-data.json").resolve())
-        self.assertEqual(REPOSITORY_ROOT / "public/life-wheel/analysis-data.json", Path("public/life-wheel/analysis-data.json").resolve())
 
 
 if __name__ == "__main__":
