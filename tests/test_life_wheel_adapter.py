@@ -122,7 +122,7 @@ class LifeWheelAdapterTests(unittest.TestCase):
                 client,
                 databases={"life_wheel": DATABASES["life_wheel"]},
                 adapters={"life_wheel": Mock(return_value=result)},
-                environ={"LIFE_WHEEL_DATA_SOURCE_ID": "source-id", "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id", "NOTION_TOKEN": "fixture-secret"},
+                environ={"LIFE_WHEEL_DATA_SOURCE_ID": "source-id", "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id", "LIFE_WHEEL_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=", "NOTION_TOKEN": "fixture-secret"},
                 writer=writer,
             )
         writer.assert_not_called()
