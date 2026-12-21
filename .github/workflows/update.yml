@@ -40,6 +40,7 @@ jobs:
           COUNTRIES_DATA_SOURCE_ID: ${{ vars.COUNTRIES_DATA_SOURCE_ID }}
           BOOKS_DATA_SOURCE_ID: ${{ vars.BOOKS_DATA_SOURCE_ID }}
           LIFE_WHEEL_DATA_SOURCE_ID: ${{ vars.LIFE_WHEEL_DATA_SOURCE_ID }}
+          LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID: ${{ vars.LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID }}
         run: python update.py
 
       - name: Configure GitHub Pages
