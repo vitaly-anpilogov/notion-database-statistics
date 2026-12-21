@@ -44,12 +44,13 @@ class PipelineTests(unittest.TestCase):
             "COUNTRIES_DATA_SOURCE_ID": "countries-id",
             "BOOKS_DATA_SOURCE_ID": "books-id",
             "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
+            "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id",
         }
 
     def test_processes_all_databases_with_configured_adapters_and_paths(self):
         client = Mock()
         books_records = [{"properties": {}}]
-        client.get_all_records.side_effect = [["wishlist"], ["countries"], books_records, []]
+        client.get_all_records.side_effect = [["wishlist"], ["countries"], books_records, [], []]
         status_adapter = Mock(side_effect=[{"feed": "wishlist"}, {"feed": "countries"}])
         books_result = build_books_data(books_records)
         books_adapter = Mock(return_value=books_result)
@@ -67,6 +68,7 @@ class PipelineTests(unittest.TestCase):
             unittest.mock.call("countries-id"),
             unittest.mock.call("books-id"),
             unittest.mock.call("life-wheel-id"),
+            unittest.mock.call("directions-id"),
         ])
         self.assertEqual(status_adapter.call_args_list, [
             unittest.mock.call(["wishlist"], property_name="Status", property_type="status"),
@@ -78,6 +80,7 @@ class PipelineTests(unittest.TestCase):
             unittest.mock.call("public/countries/stats.json", {"feed": "countries"}),
             unittest.mock.call("public/books/books-data.json", books_result),
             unittest.mock.call("public/life-wheel/life-wheel-data.json", safe_life_wheel_result()),
+            unittest.mock.call("public/life-wheel/analysis-data.json", unittest.mock.ANY),
         ])
         self.assertEqual(list(DATABASES), ["wishlist", "countries", "books", "life_wheel"])
 
