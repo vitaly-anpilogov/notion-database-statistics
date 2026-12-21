@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Колесо жизни — радар</title>
+<style>
+:root{color-scheme:light;--ink:#252525;--muted:#858585;--line:#e9e9e7;--panel:#f6f6f4;--fact:#267bba;--goal:#d69b36;--c1:#e9a1a1;--c2:#e8c58a;--c3:#91c9b0;--c4:#a9b5e3;--c5:#c4a4dc}
+*{box-sizing:border-box}body{margin:0;padding:12px;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:#fff}
+main{display:grid;grid-template-columns:minmax(230px,27%) minmax(0,73%);gap:18px;align-items:start;max-width:1500px;margin:auto}
+h1{font-size:19px;margin:0 0 4px;font-weight:650}.muted{color:var(--muted)}.small{font-size:11px}
+.list{border:1px solid var(--line);border-radius:12px;padding:12px;max-height:680px;overflow:auto}
+.list-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:650}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:6px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}
+.name{font-weight:550;min-width:0}.values{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12px}.score{color:var(--fact);font-weight:700}.goal{color:var(--goal);font-weight:700}
+.cat{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+.visual{min-width:0}.chart-wrap{width:100%;display:flex;justify-content:center;align-items:center}.chart{width:min(100%,650px);height:auto;overflow:visible}
+.legend{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;font-size:11px;color:var(--muted);margin:2px 0 10px}.key{display:inline-block;width:17px;height:3px;vertical-align:middle;margin-right:5px}
+.periods{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:8px 0 12px}.period{border:1px solid var(--line);background:#fff;border-radius:18px;padding:7px 11px;font:inherit;cursor:pointer}.period[aria-pressed=true]{background:#252525;color:#fff;border-color:#252525}.draft{font-size:10px;color:#946d24;margin-left:4px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.kpi{border:1px solid var(--line);border-radius:11px;padding:10px;text-align:center}.kpi strong{display:block;font-size:21px;font-variant-numeric:tabular-nums}.kpi span{font-size:10px;color:var(--muted)}
+.error{max-width:650px;margin:40px auto;padding:18px;border:1px solid #e8cccc;border-radius:12px;color:#a33;line-height:1.5}
+@media(max-width:680px){main{grid-template-columns:1fr;gap:12px}.visual{grid-row:1}.list{max-height:none}.chart{width:min(100%,520px)}.kpi strong{font-size:18px}}
+</style></head>
+<body><main id="app"><section class="list"><div class="list-head"><span>Направления</span><span class="small muted">Факт / цель</span></div><div id="directions"></div></section><section class="visual"><header><h1>Колесо жизни</h1><div class="muted small" id="subtitle">Загрузка защищённых данных…</div></header>
+<div class="chart-wrap"><svg id="radar" class="chart" viewBox="0 0 640 590" role="img" aria-label="Радарная диаграмма фактических и целевых оценок"></svg></div>
+<div class="legend"><span><i class="key" style="background:var(--fact)"></i>Факт</span><span><i class="key" style="background:var(--goal)"></i>Цель</span><span>Цветные сектора — категории Маслоу</span></div>
+<div class="periods" id="periods"></div><div class="kpis"><div class="kpi"><strong id="total">—</strong><span>Общая оценка · 0–200</span></div><div class="kpi"><strong id="goalpct">—</strong><span>Выполнение целей</span></div><div class="kpi"><strong id="idealpct">—</strong><span>От идеала</span></div></div>
+</section></main>
+<script>
+const FEED="radar-data.enc.json";
+const COLORS=["#e9a1a1","#e8c58a","#91c9b0","#a9b5e3","#c4a4dc"];
+const CATEGORY_ORDER=["Физиология","Безопасность и комфорт","Социализация","Самоуважение и признание","Духовное развитие"];
+let periods=[],selected=0;
+const $=id=>document.getElementById(id);
+function b64bytes(s){const binary=atob(s);return Uint8Array.from(binary,c=>c.charCodeAt(0))}
+function base64urlBytes(s){s=s.replace(/-/g,"+").replace(/_/g,"/");s+="=".repeat((4-s.length%4)%4);return b64bytes(s)}
+async function decryptEnvelope(envelope,keyText){
+ if(envelope.v!==1||envelope.alg!=="A256GCM")throw Error("Неподдерживаемый формат зашифрованных данных.");
+ const key=await crypto.subtle.importKey("raw",base64urlBytes(keyText),{name:"AES-GCM"},false,["decrypt"]);
+ const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64bytes(envelope.nonce)},key,b64bytes(envelope.ciphertext));
+ return JSON.parse(new TextDecoder().decode(plain));
+}
+function point(i,value,cx=320,cy=278,r=220){const a=-Math.PI/2+i*2*Math.PI/20;return[cx+Math.cos(a)*r*value/10,cy+Math.sin(a)*r*value/10]}
+function polygon(points){return points.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" ")}
+function renderChart(rows){
+ const svg=$("radar");svg.replaceChildren();const ns="http://www.w3.org/2000/svg";
+ const el=(tag,attrs,parent=svg)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));parent.append(n);return n};
+ const cx=320,cy=278,R=220;
+ // Five colored category sectors, each containing four consecutive directions.
+ for(let c=0;c<5;c++){const pts=[[cx,cy]];for(let j=0;j<=4;j++){const a=-Math.PI/2+(c*4+j)*2*Math.PI/20;pts.push([cx+Math.cos(a)*R,cy+Math.sin(a)*R])}el("polygon",{points:polygon(pts),fill:COLORS[c],"fill-opacity":".22",stroke:"none"})}
+ for(let level=2;level<=10;level+=2){const pts=Array.from({length:20},(_,i)=>point(i,level));el("polygon",{points:polygon(pts),fill:"none",stroke:"#dcdcd8","stroke-width":"1"})}
+ for(let i=0;i<20;i++){const p=point(i,10);el("line",{x1:cx,y1:cy,x2:p[0],y2:p[1],stroke:"#d8d8d4","stroke-width":"1"})}
+ const makeLine=(key,color)=>{const pts=rows.map((d,i)=>point(i,d[key]));el("polygon",{points:polygon(pts),fill:color,"fill-opacity":".12",stroke:color,"stroke-width":"2.8","stroke-linejoin":"round"});pts.forEach(p=>el("circle",{cx:p[0],cy:p[1],r:"3.5",fill:color,stroke:"#fff","stroke-width":"1"}))};
+ makeLine("goal","#d69b36");makeLine("score","#267bba");
+ rows.forEach((d,i)=>{const a=-Math.PI/2+i*2*Math.PI/20;const x=cx+Math.cos(a)*(R+25),y=cy+Math.sin(a)*(R+25);const tx=el("text",{x,y,"font-size":"10","text-anchor":Math.abs(Math.cos(a))<.25?"middle":Math.cos(a)>0?"start":"end",fill:"#666"});tx.textContent=String(i+1).padStart(2,"0")});
+}
+function render(){
+ const p=periods[selected],rows=p.directions;
+ $("subtitle").textContent=new Date(p.date+"T12:00:00").toLocaleDateString("ru-RU")+(p.status==="draft"?" · черновик":" · подтверждённая оценка");
+ $("directions").replaceChildren(...rows.map((d,i)=>{const el=document.createElement("div");el.className="item";const left=document.createElement("div");left.className="name";const dot=document.createElement("i");dot.className="cat";dot.style.background=COLORS[CATEGORY_ORDER.indexOf(d.category)];left.append(dot,document.createTextNode(d.name));const val=document.createElement("div");val.className="values";val.innerHTML='<span class="score">'+d.score+'</span> / <span class="goal">'+d.goal+'</span>';el.append(left,val);return el}));
+ renderChart(rows);
+ $("periods").replaceChildren(...periods.map((x,i)=>{const b=document.createElement("button");b.className="period";b.setAttribute("aria-pressed",String(i===selected));b.textContent=new Date(x.date+"T12:00:00").toLocaleDateString("ru-RU");if(x.status==="draft"){const s=document.createElement("span");s.className="draft";s.textContent="черновик";b.append(s)}b.onclick=()=>{selected=i;render()};return b}));
+ const total=rows.reduce((s,d)=>s+d.score,0),den=rows.reduce((s,d)=>s+(d.goal>0?d.goal:0),0),num=rows.reduce((s,d)=>s+(d.goal>0?d.score:0),0);
+ $("total").textContent=total.toLocaleString("ru-RU",{maximumFractionDigits:1});$("goalpct").textContent=(den?num/den*100:0).toLocaleString("ru-RU",{maximumFractionDigits:1})+"%";$("idealpct").textContent=(total/200*100).toLocaleString("ru-RU",{maximumFractionDigits:1})+"%";
+}
+async function load(){try{
+ const key=new URLSearchParams(location.search).get("key");if(!key)throw Error("Не указан ключ доступа. Добавьте параметр key к адресу embed.");
+ const response=await fetch(FEED+"?t="+Date.now(),{cache:"no-store"});if(!response.ok)throw Error("Не удалось получить зашифрованный файл данных.");
+ const data=await decryptEnvelope(await response.json(),key);if(!Array.isArray(data.periods)||data.periods.length!==5)throw Error("Структура данных радара некорректна.");
+ periods=data.periods;selected=periods.length-1;render();
+ }catch(e){document.body.innerHTML='<div class="error"><strong>Не удалось открыть колесо жизни.</strong><br>'+String(e.message||"Ошибка расшифровки.")+'<br><span class="small">Проверьте ключ доступа и наличие успешного запуска GitHub Actions.</span></div>'}}
+load();
+</script></body></html>
