@@ -1,1 +1,1 @@
-requests>=2.32.0,<3.0.0
+requests>=2.32.0,<3.0.0\ncryptography>=44.0.0,<47.0.0\n
