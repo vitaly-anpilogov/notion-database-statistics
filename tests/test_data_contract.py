@@ -1,4 +1,4 @@
-"""Contract tests for the three published dashboard data feeds."""
+"""Contract tests for the published dashboard data feeds."""
 
 import contextlib
 import io
@@ -34,6 +34,7 @@ except ModuleNotFoundError:
 
 import update  # noqa: E402
 from notion_stats.adapters.books import validate_public_books_data  # noqa: E402
+from notion_stats.adapters.life_wheel import PERIODS, build_life_wheel_data  # noqa: E402
 
 
 def status_record(name, color="gray", property_name="Status", property_type="status"):
@@ -63,6 +64,24 @@ def book_record(
     if cover is not ...:
         properties["Cover Image"] = {"files": cover or []}
     return {"properties": properties}
+
+
+def life_wheel_records():
+    records = []
+    for date, _label, status in PERIODS:
+        for index in range(20):
+            records.append({
+                "id": f"page-{date}-{index}",
+                "properties": {
+                    "Дата оценки": {"date": {"start": date}},
+                    "Направление": {"relation": [{"id": f"direction-{index}"}]},
+                    "Оценка 0–10": {"number": 5},
+                    "Целевое значение": {"number": 8},
+                    "Идеальное значение": {"number": 10},
+                    "Статус записи": {"select": {"name": "Черновик" if status == "draft" else "Подтверждена"}},
+                },
+            })
+    return records
 
 
 class DashboardDataContractTests(unittest.TestCase):
@@ -311,14 +330,26 @@ class DashboardDataContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "secret value"):
             validate_public_books_data(safe, secret_values=("To Read",),)
 
-    def test_main_writes_the_three_public_json_paths(self):
+    def test_life_wheel_aggregate_contract_and_privacy(self):
+        records = life_wheel_records()
+        result = build_life_wheel_data(records)
+        self.assertEqual(len(result["periods"]), 5)
+        self.assertEqual(set(result), {"periods", "updated_at"})
+        self.assertEqual(result["periods"][0]["score"], 100.0)
+        self.assertEqual(result["periods"][0]["goal_percent"], 62.5)
+        self.assertEqual(result["periods"][0]["ideal_percent"], 50.0)
+        self.assertNotIn("direction-", str(result))
+        self.assertNotIn("page-", str(result))
+
+    def test_main_writes_the_four_public_json_paths(self):
         with patch.object(update, "NOTION_TOKEN", "test-token"), \
              patch.dict(os.environ, {
                  "WISHLIST_DATA_SOURCE_ID": "wishlist-id",
                  "COUNTRIES_DATA_SOURCE_ID": "countries-id",
                  "BOOKS_DATA_SOURCE_ID": "books-id",
+                 "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
              }), \
-             patch.object(update.NOTION_CLIENT, "get_all_records", return_value=[]) as fetch, \
+             patch.object(update.NOTION_CLIENT, "get_all_records", side_effect=[[], [], [], life_wheel_records()]) as fetch, \
              patch.object(update, "write_json") as write, \
              contextlib.redirect_stdout(io.StringIO()):
             update.main()
@@ -326,14 +357,17 @@ class DashboardDataContractTests(unittest.TestCase):
         self.assertEqual(fetch.call_args_list[0].args, ("wishlist-id",))
         self.assertEqual(fetch.call_args_list[1].args, ("countries-id",))
         self.assertEqual(fetch.call_args_list[2].args, ("books-id",))
+        self.assertEqual(fetch.call_args_list[3].args, ("life-wheel-id",))
         self.assertEqual([call.args[0] for call in write.call_args_list], [
             "public/stats.json",
             "public/countries/stats.json",
             "public/books/books-data.json",
+            "public/life-wheel/life-wheel-data.json",
         ])
         self.assertEqual(REPOSITORY_ROOT / "public/stats.json", Path("public/stats.json").resolve())
         self.assertEqual(REPOSITORY_ROOT / "public/countries/stats.json", Path("public/countries/stats.json").resolve())
         self.assertEqual(REPOSITORY_ROOT / "public/books/books-data.json", Path("public/books/books-data.json").resolve())
+        self.assertEqual(REPOSITORY_ROOT / "public/life-wheel/life-wheel-data.json", Path("public/life-wheel/life-wheel-data.json").resolve())
 
 
 if __name__ == "__main__":
