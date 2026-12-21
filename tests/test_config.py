@@ -128,6 +128,7 @@ class DatabaseConfigTests(unittest.TestCase):
                  "BOOKS_DATA_SOURCE_ID": "books-id",
                  "LIFE_WHEEL_DATA_SOURCE_ID": "life-wheel-id",
                  "LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID": "directions-id",
+                 "LIFE_WHEEL_ENCRYPTION_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
              }), \
              patch.object(update.NOTION_CLIENT, "get_all_records", side_effect=fetch), \
              patch.object(pipeline, "build_life_wheel_analysis_data", return_value={"radar": True}), \
@@ -154,6 +155,7 @@ class DatabaseConfigTests(unittest.TestCase):
             ("fetch", "life-wheel-id"),
             ("write", "public/life-wheel/life-wheel-data.json"),
             ("fetch", "directions-id"),
+            ("write", "public/life-wheel/radar-data.enc.json"),
         ])
 
 
