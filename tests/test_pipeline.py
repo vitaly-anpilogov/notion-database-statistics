@@ -22,6 +22,18 @@ except ModuleNotFoundError:
 
 from notion_stats.config import DATABASES  # noqa: E402
 from notion_stats.adapters.books import build_books_data  # noqa: E402
+from notion_stats.adapters.life_wheel import PERIODS  # noqa: E402
+
+
+def safe_life_wheel_result():
+    return {
+        "periods": [
+            {"date": date, "label": label, "status": status,
+             "score": 100.0, "goal_percent": 100.0, "ideal_percent": 50.0}
+            for date, label, status in PERIODS
+        ],
+        "updated_at": "2026-12-21T00:00:00+00:00",
+    }
 from notion_stats.pipeline import run_pipeline  # noqa: E402
 
 
@@ -45,7 +57,7 @@ class PipelineTests(unittest.TestCase):
 
         run_pipeline(
             client,
-            adapters={"status_summary": status_adapter, "books": books_adapter, "life_wheel": Mock(return_value={"periods": [], "updated_at": "test"})},
+            adapters={"status_summary": status_adapter, "books": books_adapter, "life_wheel": Mock(return_value=safe_life_wheel_result())},
             environ=self.environ,
             writer=writer,
         )
@@ -65,7 +77,7 @@ class PipelineTests(unittest.TestCase):
             unittest.mock.call("public/stats.json", {"feed": "wishlist"}),
             unittest.mock.call("public/countries/stats.json", {"feed": "countries"}),
             unittest.mock.call("public/books/books-data.json", books_result),
-            unittest.mock.call("public/life-wheel/life-wheel-data.json", {"periods": [], "updated_at": "test"}),
+            unittest.mock.call("public/life-wheel/life-wheel-data.json", safe_life_wheel_result()),
         ])
         self.assertEqual(list(DATABASES), ["wishlist", "countries", "books", "life_wheel"])
 
