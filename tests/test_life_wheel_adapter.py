@@ -107,10 +107,12 @@ class LifeWheelAdapterTests(unittest.TestCase):
             validate_public_life_wheel_data(result, rows)
 
     def test_pipeline_writes_nothing_when_secret_leaks(self):
-        client = Mock()
         rows = []
         for date, _, status in PERIODS:
             rows.extend(make_period(date, 5, 5, "Черновик" if status == "draft" else ("Подтверждена" if date.startswith("2026") else None)))
+        result = build_life_wheel_data(rows)
+        result["updated_at"] = "fixture-secret"
+        client = Mock()
         client.get_all_records.return_value = rows
         from notion_stats.config import DATABASES
         from notion_stats.pipeline import run_pipeline
@@ -119,6 +121,7 @@ class LifeWheelAdapterTests(unittest.TestCase):
             run_pipeline(
                 client,
                 databases={"life_wheel": DATABASES["life_wheel"]},
+                adapters={"life_wheel": Mock(return_value=result)},
                 environ={"LIFE_WHEEL_DATA_SOURCE_ID": "source-id", "NOTION_TOKEN": "fixture-secret"},
                 writer=writer,
             )
