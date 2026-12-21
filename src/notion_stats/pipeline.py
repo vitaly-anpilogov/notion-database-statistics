@@ -2,7 +2,7 @@
 import os
 from notion_stats.adapters.books import build_books_data, validate_public_books_data
 from notion_stats.adapters.life_wheel import build_life_wheel_data, validate_public_life_wheel_data
-from notion_stats.adapters.life_wheel_analysis import build_life_wheel_analysis_data
+from notion_stats.adapters.life_wheel_analysis import build_life_wheel_analysis_data, encrypt_life_wheel_data
 from notion_stats.adapters.status_summary import build_status_stats
 from notion_stats.config import DATABASES
 from notion_stats.output import write_json
@@ -23,6 +23,9 @@ def run_pipeline(notion_client, databases=DATABASES, adapters=ADAPTERS, environ=
     direction_source_id = environment.get("LIFE_WHEEL_DIRECTIONS_DATA_SOURCE_ID")
     if "life_wheel" in databases and not direction_source_id:
         raise ValueError("Missing data source ID for Life Wheel directions. Check GitHub Variables.")
+    encryption_key = environment.get("LIFE_WHEEL_ENCRYPTION_KEY")
+    if "life_wheel" in databases and not encryption_key:
+        raise ValueError("Missing LIFE_WHEEL_ENCRYPTION_KEY GitHub Secret; refusing to publish detailed Life Wheel data.")
     for internal_name, config in databases.items():
         print(f"\\n=== {config.name.upper()} ===")
         records = notion_client.get_all_records(data_source_ids[internal_name])
@@ -38,6 +41,8 @@ def run_pipeline(notion_client, databases=DATABASES, adapters=ADAPTERS, environ=
         if internal_name == "life_wheel":
             direction_records = notion_client.get_all_records(direction_source_id)
             if records and direction_records:
-                writer("public/life-wheel/analysis-data.json", build_life_wheel_analysis_data(records, direction_records))
+                detailed = build_life_wheel_analysis_data(records, direction_records)
+                encrypted = encrypt_life_wheel_data(detailed, encryption_key)
+                writer("public/life-wheel/radar-data.enc.json", encrypted)
             print(f"Direction records: {len(direction_records)}")
         print(f"Records: {len(records)}")
