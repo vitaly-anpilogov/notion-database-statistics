@@ -3,7 +3,7 @@
 import sys
 import types
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 
@@ -51,18 +51,19 @@ class PipelineTests(unittest.TestCase):
     def test_processes_all_databases_with_configured_adapters_and_paths(self):
         client = Mock()
         books_records = [{"properties": {}}]
-        client.get_all_records.side_effect = [["wishlist"], ["countries"], books_records, [], []]
+        client.get_all_records.side_effect = [["wishlist"], ["countries"], books_records, ["rating"], ["direction"]]
         status_adapter = Mock(side_effect=[{"feed": "wishlist"}, {"feed": "countries"}])
         books_result = build_books_data(books_records)
         books_adapter = Mock(return_value=books_result)
         writer = Mock()
 
-        run_pipeline(
-            client,
-            adapters={"status_summary": status_adapter, "books": books_adapter, "life_wheel": Mock(return_value=safe_life_wheel_result())},
-            environ=self.environ,
-            writer=writer,
-        )
+        with patch("notion_stats.pipeline.build_life_wheel_analysis_data", return_value={"radar": True}), patch("notion_stats.pipeline.encrypt_life_wheel_data", return_value={"encrypted": True}):
+            run_pipeline(
+                client,
+                adapters={"status_summary": status_adapter, "books": books_adapter, "life_wheel": Mock(return_value=safe_life_wheel_result())},
+                environ=self.environ,
+                writer=writer,
+            )
 
         self.assertEqual(client.get_all_records.call_args_list, [
             unittest.mock.call("wishlist-id"),
@@ -81,6 +82,7 @@ class PipelineTests(unittest.TestCase):
             unittest.mock.call("public/countries/stats.json", {"feed": "countries"}),
             unittest.mock.call("public/books/books-data.json", books_result),
             unittest.mock.call("public/life-wheel/life-wheel-data.json", safe_life_wheel_result()),
+            unittest.mock.call("public/life-wheel/radar-data.enc.json", {"encrypted": True}),
         ])
         self.assertEqual(list(DATABASES), ["wishlist", "countries", "books", "life_wheel"])
 
