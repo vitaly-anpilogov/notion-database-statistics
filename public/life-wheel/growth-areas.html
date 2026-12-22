@@ -26,6 +26,7 @@ async function load(){try{
  document.getElementById("cards").replaceChildren(...build(rows));
  const updated=new Date(data.updated_at);document.getElementById("updated").textContent="Данные обновлены: "+updated.toLocaleString("ru-RU");
  }catch(e){document.querySelector("main").innerHTML='<div class="error"><strong>Не удалось открыть дашборд.</strong><br>'+String(e.message||"Ошибка расшифровки.")+'<br><span class="sub">Проверьте ключ доступа и успешность GitHub Actions.</span></div>'}}
-const build=rows=>const low=[...rows].filter(x=>x.goal>0).sort((a,b)=>(a.latest*0.65+a.avg*0.35)-(b.latest*0.65+b.avg*0.35)).slice(0,3);const negative=[...rows].filter(x=>x.latest<x.first).sort((a,b)=>(a.latest-a.first)-(b.latest-b.first)||a.latest-b.latest).slice(0,3);return[card('Устойчивое отставание','Низкая текущая оценка и отставание от целевого значения.',low,'negative'),card('Негативная динамика','Снижение оценки между первым и последним периодами.',negative,'negative')];
+const build=rows=>{const low=[...rows].filter(x=>x.goal>0).sort((a,b)=>(a.latest*0.65+a.avg*0.35)-(b.latest*0.65+b.avg*0.35)).slice(0,3);const negative=[...rows].filter(x=>x.latest<x.first).sort((a,b)=>(a.latest-a.first)-(b.latest-b.first)||a.latest-b.latest).slice(0,3);return[card('Устойчивое отставание','Низкая текущая оценка и отставание от целевого значения.',low,'negative'),card('Негативная динамика','Снижение оценки между первым и последним периодами.',negative,'negative')];
+};
 load();
 </script></body></html>
