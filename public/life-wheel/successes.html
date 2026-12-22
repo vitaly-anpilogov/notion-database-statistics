@@ -26,6 +26,7 @@ async function load(){try{
  document.getElementById("cards").replaceChildren(...build(rows));
  const updated=new Date(data.updated_at);document.getElementById("updated").textContent="Данные обновлены: "+updated.toLocaleString("ru-RU");
  }catch(e){document.querySelector("main").innerHTML='<div class="error"><strong>Не удалось открыть дашборд.</strong><br>'+String(e.message||"Ошибка расшифровки.")+'<br><span class="sub">Проверьте ключ доступа и успешность GitHub Actions.</span></div>'}}
-const build=rows=>const stable=[...rows].sort((a,b)=>(b.avg*0.7+b.latest*0.3-b.sd*0.5)-(a.avg*0.7+a.latest*0.3-a.sd*0.5)).slice(0,3);const growth=[...rows].sort((a,b)=>(b.latest-b.first)-(a.latest-a.first)||b.latest-a.latest).slice(0,3);return[card('Сильные стороны','Высокий средний уровень, текущая оценка и стабильность.',stable,'stable'),card('Лучший прогресс','Прирост оценки от первого доступного периода до последнего.',growth,'growth')];
+const build=rows=>{const stable=[...rows].sort((a,b)=>(b.avg*0.7+b.latest*0.3-b.sd*0.5)-(a.avg*0.7+a.latest*0.3-a.sd*0.5)).slice(0,3);const growth=[...rows].sort((a,b)=>(b.latest-b.first)-(a.latest-a.first)||b.latest-a.latest).slice(0,3);return[card('Сильные стороны','Высокий средний уровень, текущая оценка и стабильность.',stable,'stable'),card('Лучший прогресс','Прирост оценки от первого доступного периода до последнего.',growth,'growth')];
+};
 load();
 </script></body></html>
