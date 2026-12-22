@@ -48,7 +48,17 @@ function renderChart(rows){
  for(let i=0;i<20;i++){const p=point(i,10);el("line",{x1:cx,y1:cy,x2:p[0],y2:p[1],stroke:"#d8d8d4","stroke-width":"1"})}
  const makeLine=(key,color)=>{const pts=rows.map((d,i)=>point(i,d[key]));el("polygon",{points:polygon(pts),fill:color,"fill-opacity":".12",stroke:color,"stroke-width":"2.8","stroke-linejoin":"round"});pts.forEach(p=>el("circle",{cx:p[0],cy:p[1],r:"3.5",fill:color,stroke:"#fff","stroke-width":"1"}))};
  makeLine("goal","#d69b36");makeLine("score","#267bba");
- rows.forEach((d,i)=>{const a=-Math.PI/2+i*2*Math.PI/20;const x=cx+Math.cos(a)*(R+25),y=cy+Math.sin(a)*(R+25);const tx=el("text",{x,y,"font-size":"10","text-anchor":Math.abs(Math.cos(a))<.25?"middle":Math.cos(a)>0?"start":"end",fill:"#666"});tx.textContent=String(i+1).padStart(2,"0")});
+ rows.forEach((d,i)=>{
+  const a=-Math.PI/2+i*2*Math.PI/20;
+  const x=cx+Math.cos(a)*(R+31),y=cy+Math.sin(a)*(R+31);
+  const anchor=Math.abs(Math.cos(a))<.25?"middle":Math.cos(a)>0?"start":"end";
+  const words=d.name.split(/\\s+/),lines=[];let line="";
+  words.forEach(word=>{if(line&&((line+" "+word).length>11)){lines.push(line);line=word}else line+=(line?" ":"")+word});
+  if(line)lines.push(line);
+  const tx=el("text",{x,y,"font-size":"8","text-anchor":anchor,fill:"#555"});
+  const offset=(lines.length-1)*-4;
+  lines.forEach((part,j)=>{const span=el("tspan",{x,dy:j===0?offset:9},tx);span.textContent=part;if(part.length>11){span.setAttribute("textLength","72");span.setAttribute("lengthAdjust","spacingAndGlyphs")}});
+ });
 }
 function render(){
  const p=periods[selected],rows=p.directions;
